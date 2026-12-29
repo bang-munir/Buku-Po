@@ -503,7 +503,12 @@ const InvoiceBook: React.FC<InvoiceBookProps> = ({
                   {(shipment.items || []).map((item:any) => <div key={item.id} className="flex justify-between border-b border-slate-200 py-1"><span>{item.name} · {item.quantity} × Rp {Number(item.unit_price).toLocaleString('id-ID')}</span><b>Rp {Number(item.line_total).toLocaleString('id-ID')}</b></div>)}
                   <div className="font-bold text-slate-500">Alokasi DP</div>
                   {(shipment.deposit_allocations || []).length ? shipment.deposit_allocations.map((allocation:any) => <div key={allocation.deposit_id} className="flex justify-between"><span>{allocation.receipt_number || allocation.deposit_id}</span><b>Rp {Number(allocation.amount).toLocaleString('id-ID')}</b></div>) : <p className="text-slate-400">Tidak ada DP digunakan.</p>}
-                  <div className="text-slate-400">Status pelunasan: <b className={shipment.status === 'PAID' ? 'text-emerald-700' : 'text-amber-700'}>{shipment.status === 'PAID' ? 'LUNAS' : 'MENUNGGU PELUNASAN'}</b></div>
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                    <div className="text-slate-400">Status pelunasan: <b className={shipment.status === 'PAID' ? 'text-emerald-700' : 'text-amber-700'}>{shipment.status === 'PAID' ? 'LUNAS' : 'MENUNGGU PELUNASAN'}</b></div>
+                    <button type="button" onClick={() => void downloadShipmentPDF([{ order, shipment }], shipment.invoice_number)} className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-[10px] font-black uppercase tracking-wide text-white hover:bg-indigo-700">
+                      <Download size={13} /> Download PDF Nota Ini
+                    </button>
+                  </div>
                 </div>}
               </div>;
             })}
