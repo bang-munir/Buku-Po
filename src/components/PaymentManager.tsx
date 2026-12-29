@@ -24,6 +24,7 @@ const PaymentManager: React.FC<Props> = ({
   onUpdateOrder, 
   onAddDeposit, 
   onUpdateDeposit, 
+  onAdjustDepositUsage,
   onDeleteDeposit, 
   onNotify,
   onViewInvoice
