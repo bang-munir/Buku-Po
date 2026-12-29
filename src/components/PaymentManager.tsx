@@ -640,7 +640,7 @@ const PaymentManager: React.FC<Props> = ({
           }
 
           const updatedPayments = targetOrder.payments.map(p => 
-            p.id === editingPayment.payment.id ? { ...p, amount, note: note.trim() } : p
+            p.id === editingPayment.payment.id ? { ...p, amount, note: isDepositPayment ? `[Potong DP] ${note.trim()}`.trim() : note.trim() } : p
           );
           const diff = amount - oldAmount;
           const newTotalRemaining = Math.max(0, targetOrder.total - diff);
