@@ -746,13 +746,13 @@ const OrderManager: React.FC<Props> = ({
       {/* Progress Update Modal */}
       {progressOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-300">
-          <div className="bg-white w-full max-w-lg rounded-[2.5rem] shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
-            <div className="p-6 md:p-8 border-b border-slate-50 flex justify-between items-center bg-slate-50/50">
+          <div className="bg-white w-full max-w-2xl rounded-3xl shadow-2xl overflow-hidden border border-slate-200 animate-in zoom-in-95 duration-200">
+            <div className="px-5 py-5 md:px-7 border-b border-slate-100 flex justify-between items-center bg-white">
               <div>
-                <h3 className="text-xs md:text-sm font-black text-slate-900 uppercase tracking-tighter">
+                <h3 className="text-lg font-bold text-slate-900">
                   {progressMode === 'START' ? 'Pindahkan ke Produksi' : 'Kirim Barang'}
                 </h3>
-                <p className="text-[9px] font-bold text-slate-400 uppercase mt-0.5 tracking-wider">Invoice: {progressOrder.invoiceNumber}</p>
+                <p className="text-xs text-slate-500 mt-1">{progressOrder.customerName} · Nota {progressOrder.invoiceNumber}</p><p className="text-[11px] text-slate-400 mt-1">{progressMode === 'START' ? 'Tentukan QTY yang akan masuk proses produksi.' : 'Tentukan QTY yang benar-benar akan dikirim. QTY yang tersisa tetap berada di tab Kerja.'}</p>
               </div>
               <button 
                 onClick={() => setProgressOrder(null)} 
@@ -762,7 +762,7 @@ const OrderManager: React.FC<Props> = ({
               </button>
             </div>
 
-            <form onSubmit={handleSaveProgress} className="p-6 md:p-8 space-y-6 max-h-[70vh] overflow-y-auto no-scrollbar">
+            <form onSubmit={handleSaveProgress} className="p-5 md:p-7 space-y-4 max-h-[75vh] overflow-y-auto">
               <div className="space-y-4">
                 {progressOrder.items.map((item) => {
                   const available = progressMode === 'START' 
@@ -777,9 +777,9 @@ const OrderManager: React.FC<Props> = ({
                   }
 
                   return (
-                    <div key={item.id} className="flex items-center justify-between gap-4 p-4 bg-slate-50 rounded-2xl">
+                    <div key={item.id} className="flex items-center justify-between gap-4 p-4 bg-white border border-slate-200 rounded-xl hover:border-indigo-200 transition-colors">
                       <div className="flex-1">
-                        <p className="text-xs font-black text-slate-800 uppercase leading-none mb-1">{item.name}</p>
+                        <p className="text-sm font-semibold text-slate-800 mb-1">{item.name}</p>
                         <p className="text-[9px] font-bold text-slate-400 uppercase tracking-tighter">
                           {progressMode === 'START' 
                             ? `Tersisa di Masuk: ${available}` 
@@ -808,7 +808,7 @@ const OrderManager: React.FC<Props> = ({
                            max={available}
                            min={0}
                            placeholder="0"
-                           className="w-16 px-2 py-2 rounded-xl bg-white border border-slate-200 font-black text-sm text-center focus:ring-2 focus:ring-indigo-500 outline-none"
+                           className="w-24 px-3 py-2.5 rounded-lg bg-white border border-slate-300 font-semibold text-sm text-center focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
                            value={progressQtys[item.id] ?? ''}
                            onChange={e => {
                              const val = e.target.value;
@@ -824,13 +824,13 @@ const OrderManager: React.FC<Props> = ({
 
 
 
-              <div className="pt-4 border-t border-slate-50 flex justify-end">
+              <div className="pt-4 border-t border-slate-100 flex justify-end">
                  <button 
                    type="submit" 
                    disabled={isSubmitting}
-                   className="bg-indigo-600 text-white px-10 py-4 rounded-2xl font-black text-[10px] uppercase shadow-xl hover:bg-indigo-700 transition-all disabled:opacity-50"
+                   className="bg-indigo-600 text-white px-6 py-3 rounded-xl font-bold text-xs shadow-sm hover:bg-indigo-700 transition-all disabled:opacity-50"
                  >
-                   {isSubmitting ? 'Memproses...' : (progressMode === 'START' ? 'Mulai Kerjakan' : 'Konfirmasi Pengiriman')}
+                   {isSubmitting ? 'Menyimpan...' : (progressMode === 'START' ? 'Simpan ke Kerja' : 'Konfirmasi & Buat Nota Pengiriman')}
                  </button>
               </div>
             </form>
