@@ -112,7 +112,7 @@ const PaymentManager: React.FC<Props> = ({
       const dp = Number(o.downPayment || 0);
       const cashPayments = o.payments ? o.payments.reduce((sum, p) => {
         // Hanya hitung pembayaran tunai/manual (bukan potong DP) untuk Kas Masuk
-        if (!p.note?.includes('[Potong DP]')) return sum + Number(p.amount);
+        if (!hasDepositPaymentPrefix(p.note)) return sum + Number(p.amount);
         return sum;
       }, 0) : 0;
       
@@ -209,7 +209,7 @@ const PaymentManager: React.FC<Props> = ({
     // 2. Add all Usages from Orders (OUT)
     state.orders.filter(o => o.customerId === historyCustomerId).forEach(o => {
       if (o.payments) {
-        o.payments.filter(p => p.note?.includes('[Potong DP]')).forEach(p => {
+        o.payments.filter(p => hasDepositPaymentPrefix(p.note)).forEach(p => {
           ledger.push({
             id: `usage_${p.id}`,
             date: p.date,
