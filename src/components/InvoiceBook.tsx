@@ -41,7 +41,7 @@ const InvoiceBook: React.FC<InvoiceBookProps> = ({
       catch { return [order.id, []] as const; }
     })).then(entries => { if (!cancelled) setShipmentsByOrder(Object.fromEntries(entries)); });
     return () => { cancelled = true; };
-  }, [state.orders, onGetShipments]);
+  }, [state.orders]);
 
   const shipmentRows = state.orders.flatMap(order => (shipmentsByOrder[order.id] || []).map(shipment => ({ order, shipment })));
   const filteredShipments = shipmentRows.filter(({order, shipment}) => {
