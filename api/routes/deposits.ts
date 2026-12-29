@@ -80,7 +80,14 @@ depositsRouter.delete('/:id', async (c) => {
   try {
     const id = c.req.param('id');
     const sql = neonQuery();
-    await sql`DELETE FROM bukupo.deposits WHERE id = ${id}`;
+    const result = await sql`
+      DELETE FROM bukupo.deposits
+      WHERE id = ${id} AND used_amount = 0
+      RETURNING id
+    `;
+    if (result.length === 0) {
+      return c.json({ error: 'DP yang sudah terpakai tidak dapat dihapus. Kembalikan pemakaiannya terlebih dahulu.' }, 409);
+    }
     return c.json({ ok: true });
   } catch {
     console.error('Failed to delete deposit');
