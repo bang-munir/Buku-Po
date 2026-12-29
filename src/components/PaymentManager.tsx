@@ -13,6 +13,7 @@ interface Props {
   onUpdateOrder: (order: Order) => Promise<any>;
   onAddDeposit: (deposit: CustomerDeposit) => Promise<any>;
   onUpdateDeposit: (deposit: CustomerDeposit) => Promise<any>;
+  onAdjustDepositUsage: (id: string, delta: number) => Promise<any>;
   onDeleteDeposit: (id: string) => Promise<any>;
   onNotify: (msg: string, type: 'success' | 'error' | 'info' | 'warning') => void;
   onViewInvoice: (order: Order) => void;
@@ -563,10 +564,7 @@ const PaymentManager: React.FC<Props> = ({
         for (const dep of customerDeps) {
           if (amountToRefund <= 0) break;
           const refund = Math.min(dep.usedAmount, amountToRefund);
-          await onUpdateDeposit({
-            ...dep,
-            usedAmount: Math.max(0, dep.usedAmount - refund)
-          });
+          await onAdjustDepositUsage(dep.id, -refund);
           amountToRefund -= refund;
         }
       } else {
@@ -663,7 +661,7 @@ const PaymentManager: React.FC<Props> = ({
                 for (const dep of customerDeps) {
                   if (amountToDeduct <= 0) break;
                   const deduct = Math.min(dep.amount - dep.usedAmount, amountToDeduct);
-                  await onUpdateDeposit({ ...dep, usedAmount: dep.usedAmount + deduct });
+                  await onAdjustDepositUsage(dep.id, deduct);
                   amountToDeduct -= deduct;
                 }
               } else {
@@ -675,7 +673,7 @@ const PaymentManager: React.FC<Props> = ({
                 for (const dep of customerDeps) {
                   if (amountToRefund <= 0) break;
                   const refund = Math.min(dep.usedAmount, amountToRefund);
-                  await onUpdateDeposit({ ...dep, usedAmount: dep.usedAmount - refund });
+                  await onAdjustDepositUsage(dep.id, -refund);
                   amountToRefund -= refund;
                 }
               }
@@ -710,10 +708,7 @@ const PaymentManager: React.FC<Props> = ({
             const available = dep.amount - dep.usedAmount;
             const deduct = Math.min(available, amountToDeduct);
             
-            await onUpdateDeposit({
-              ...dep,
-              usedAmount: dep.usedAmount + deduct
-            });
+            await onAdjustDepositUsage(dep.id, deduct);
             amountToDeduct -= deduct;
           }
         }
