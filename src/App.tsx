@@ -529,6 +529,10 @@ const App: React.FC = () => {
                         onDeleteDeposit={(id) => {
                           const dep = state.deposits.find(d => d.id === id);
                           const isUsed = dep && dep.usedAmount > 0;
+                          if (isUsed) {
+                            showNotify("DP yang sudah terpakai tidak dapat dihapus. Kembalikan pemakaiannya terlebih dahulu.", "warning");
+                            return Promise.resolve();
+                          }
                           setConfirmDialog({
                             show: true,
                             title: 'Hapus Deposit',
