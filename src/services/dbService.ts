@@ -352,6 +352,23 @@ export const dbService = {
     return data;
   },
 
+  async deleteOrderWithRefund(id: string, customerId: string, customerName: string, dpRefund: number, cashRefund: number, note: string) {
+    const res = await fetch(`/api/orders/${encodeURIComponent(id)}/delete-with-refund`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        customer_id: customerId,
+        customer_name: customerName,
+        dp_refund: Number(dpRefund) || 0,
+        cash_refund: Number(cashRefund) || 0,
+        cash_refund_note: note
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Gagal menghapus PO dan mengembalikan pembayaran');
+    return data;
+  },
+
   async deleteOrder(id: string) {
     const res = await fetch(`/api/orders/${id}`, { method: 'DELETE' });
     if (!res.ok) {
