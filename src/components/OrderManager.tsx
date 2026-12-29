@@ -14,6 +14,7 @@ interface Props {
   setEditingOrderExtern?: (o: Order | null) => void;
   onAddOrder: (o: Order) => Promise<any>;
   onUpdateOrder: (o: Order) => Promise<any>;
+  onCreateShipment: (orderId: string, quantities: Record<string, number>) => Promise<any>;
   onDeleteOrder: (id: string) => Promise<any>;
   onUpdateDeposit: (d: CustomerDeposit) => Promise<any>;
   onViewInvoice: (o: Order) => void;
@@ -30,6 +31,7 @@ const OrderManager: React.FC<Props> = ({
   setEditingOrderExtern,
   onAddOrder, 
   onUpdateOrder, 
+  onCreateShipment,
   onDeleteOrder, 
   onViewInvoice, 
   onViewShippingInvoice,
@@ -188,54 +190,50 @@ const OrderManager: React.FC<Props> = ({
 
     setIsSubmitting(true);
     try {
-      const updatedItems = progressOrder.items.map(item => {
-        const qty = Number(progressQtys[item.id]) || 0;
-        if (qty <= 0) return item;
-
-        if (progressMode === 'START') {
-          return {
-            ...item,
-            processingQuantity: item.processingQuantity + qty
-          };
-        } else {
-          return {
-            ...item,
-            processingQuantity: Math.max(0, item.processingQuantity - qty),
-            shippedQuantity: item.shippedQuantity + qty
-          };
-        }
+      const sessionQtys: Record<string, number> = {};
+      Object.entries(progressQtys).forEach(([id, value]) => {
+        const qty = Number(value) || 0;
+        if (qty > 0) sessionQtys[id] = qty;
       });
+      if (Object.keys(sessionQtys).length === 0) {
+        throw new Error('Masukkan QTY terlebih dahulu');
+      }
 
-      const isFullyCompleted = updatedItems.every(i => i.shippedQuantity >= i.quantity);
-
-      // Pengiriman hanya memperbarui kuantitas produksi dan terkirim.
-      // DP, pembayaran, total tagihan, dan catatan PO tidak disentuh.
-      const finalOrder: Order = {
-        ...progressOrder,
-        items: updatedItems,
-        status: isFullyCompleted ? OrderStatus.SHIPPED : progressOrder.status
-      };
-
-      await onUpdateOrder(finalOrder);
-
-      onNotify(progressMode === 'START' ? "Berhasil dipindahkan ke produksi" : "Barang berhasil dikirim", "success");
-      
-      if (progressMode === 'SHIP') {
-        const sessionQtys: Record<string, number> = {};
-        Object.keys(progressQtys).forEach(id => {
-          if (progressQtys[id]) sessionQtys[id] = Number(progressQtys[id]);
-        });
-        // We delay slightly to allow parent state to sync if needed
+      if (progressMode === 'START') {
+        const updatedItems = progressOrder.items.map(item => ({
+          ...item,
+          processingQuantity: item.processingQuantity + (sessionQtys[item.id] || 0)
+        }));
+        await onUpdateOrder({ ...progressOrder, items: updatedItems });
+        onNotify("Berhasil dipindahkan ke produksi", "success");
+      } else {
+        // Pembuatan nota dan perpindahan QTY dilakukan atomik oleh database.
+        // Jangan panggil onUpdateOrder di jalur Kirim karena akan menggandakan QTY.
+        const shipment = await onCreateShipment(progressOrder.id, sessionQtys);
+        const invoiceOrder: Order = {
+          ...progressOrder,
+          invoiceNumber: shipment.invoice_number,
+          items: progressOrder.items.map(item => ({
+            ...item,
+            quantity: sessionQtys[item.id] || 0
+          })),
+          subtotal: Number(shipment.subtotal) || 0,
+          downPayment: 0,
+          depositUsed: 0,
+          total: Number(shipment.subtotal) || 0,
+          payments: [],
+          status: OrderStatus.SHIPPED
+        };
+        onNotify(`Nota pengiriman ${shipment.invoice_number} berhasil dibuat`, "success");
         setActiveTab('dikirim');
-        setTimeout(() => {
-          onViewShippingInvoice(finalOrder, sessionQtys);
-        }, 300);
+        setTimeout(() => onViewShippingInvoice(invoiceOrder, sessionQtys), 250);
       }
 
       setProgressOrder(null);
       setProgressQtys({});
     } catch (err: any) {
       console.error("Progress update error:", err);
+      onNotify(err.message || "Gagal menyimpan proses", "error");
     } finally {
       setIsSubmitting(false);
     }
