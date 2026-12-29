@@ -15,6 +15,8 @@ interface Props {
   onAddOrder: (o: Order) => Promise<any>;
   onUpdateOrder: (o: Order) => Promise<any>;
   onCreateShipment: (orderId: string, quantities: Record<string, number>) => Promise<any>;
+  onGetShipments: (orderId: string) => Promise<any[]>;
+  onSettleShipment: (shipmentId: string, cash: number, dp: number) => Promise<any>;
   onDeleteOrder: (id: string) => Promise<any>;
   onUpdateDeposit: (d: CustomerDeposit) => Promise<any>;
   onViewInvoice: (o: Order) => void;
@@ -32,6 +34,8 @@ const OrderManager: React.FC<Props> = ({
   onAddOrder, 
   onUpdateOrder, 
   onCreateShipment,
+  onGetShipments,
+  onSettleShipment,
   onDeleteOrder, 
   onViewInvoice, 
   onViewShippingInvoice,
@@ -39,7 +43,35 @@ const OrderManager: React.FC<Props> = ({
   requestConfirm
 }) => {
   const [activeTab, setActiveTab] = useState<TabType>('masuk');
+  const [shipmentsByOrder, setShipmentsByOrder] = useState<Record<string, any[]>>({});
+  const [settlingShipmentId, setSettlingShipmentId] = useState<string | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<string>('');
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all(state.orders.filter(o => o.status !== OrderStatus.CANCELLED).map(async o => {
+      try { return [o.id, await onGetShipments(o.id)] as const; } catch { return [o.id, []] as const; }
+    })).then(entries => { if (!cancelled) setShipmentsByOrder(Object.fromEntries(entries)); });
+    return () => { cancelled = true; };
+  }, [state.orders, onGetShipments]);
+
+  const handleSettleShipment = async (shipment: any, order: Order) => {
+    if (shipment.status === 'PAID' || settlingShipmentId) return;
+    const raw = window.prompt(`Pelunasan ${shipment.invoice_number}\nSubtotal Rp ${Number(shipment.subtotal).toLocaleString('id-ID')}\nMasukkan transfer/tunai diterima:`, String(shipment.subtotal));
+    if (raw === null) return;
+    const cash = Number(raw.replace(/[^0-9.-]/g, ''));
+    if (!Number.isFinite(cash) || cash < 0 || cash > Number(shipment.subtotal)) { onNotify('Nominal transfer tidak valid.', 'error'); return; }
+    const dp = Number(shipment.subtotal) - cash;
+    if (!window.confirm(`Lunasi hanya ${shipment.invoice_number}?\nTransfer Rp ${cash.toLocaleString('id-ID')}\nPotong DP otomatis Rp ${dp.toLocaleString('id-ID')}\nSisa QTY di tab Kerja tidak ikut terlunas.`)) return;
+    setSettlingShipmentId(shipment.id);
+    try {
+      await onSettleShipment(shipment.id, cash, dp);
+      const rows = await onGetShipments(order.id);
+      setShipmentsByOrder(prev => ({ ...prev, [order.id]: rows }));
+      onNotify(`Nota ${shipment.invoice_number} berhasil LUNAS.`, 'success');
+    } catch (err: any) { onNotify(err.message || 'Gagal melunasi nota.', 'error'); }
+    finally { setSettlingShipmentId(null); }
+  };
+
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingOrder, setEditingOrder] = useState<Order | null>(null);
 
@@ -624,37 +656,15 @@ const OrderManager: React.FC<Props> = ({
                         )}
                         {activeTab === 'dikirim' && (
                           <div className="flex gap-1">
-                            <button 
-                               title="Tandai Lunas"
-                               onClick={async (e) => {
-                                 e.stopPropagation();
-                                 if (requestConfirm) {
-                                   requestConfirm(
-                                     'Pelunasan',
-                                     'Tandai nota ini sebagai LUNAS? (Sisa tagihan akan menjadi 0)',
-                                     async () => {
-                                       await onUpdateOrder({
-                                         ...o,
-                                         status: OrderStatus.COMPLETED,
-                                         total: 0
-                                       });
-                                       onNotify("Nota ditandai Lunas", "success");
-                                     },
-                                     'info'
-                                   );
-                                 } else if (confirm("Tandai nota ini sebagai LUNAS? (Sisa tagihan akan menjadi 0)")) {
-                                   await onUpdateOrder({
-                                      ...o,
-                                      status: OrderStatus.COMPLETED,
-                                      total: 0
-                                    });
-                                    onNotify("Nota ditandai Lunas", "success");
-                                 }
-                               }}
-                               className="bg-emerald-600 text-white px-2.5 py-1 rounded-lg text-[8px] font-black uppercase shadow-sm hover:bg-emerald-700"
-                            >
-                               Lunas
-                            </button>
+                            <div className="flex flex-col gap-1 min-w-[150px]">
+                             {(shipmentsByOrder[o.id] || []).map((shipment: any) => (
+                               <div key={shipment.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2 py-1">
+                                 <div className="text-left"><div className="font-black text-[8px] text-slate-700">{shipment.invoice_number}</div><div className="text-[7px] text-slate-400">Rp {Number(shipment.subtotal).toLocaleString('id-ID')}</div></div>
+                                 {shipment.status === 'PAID' ? <span className="text-[7px] font-black text-emerald-600">LUNAS</span> : <button disabled={settlingShipmentId !== null} onClick={(e) => { e.stopPropagation(); void handleSettleShipment(shipment, o); }} className="bg-emerald-600 text-white px-2.5 py-1 rounded-lg text-[8px] font-black uppercase disabled:opacity-50">{settlingShipmentId === shipment.id ? '...' : 'Lunas'}</button>}
+                               </div>
+                             ))}
+                             {(shipmentsByOrder[o.id] || []).length === 0 && <span className="text-[7px] text-amber-600">Nota pengiriman belum dimuat</span>}
+                           </div>
                              <button 
                                title="Batal Kirim (Reset)"
                                onClick={async (e) => {
