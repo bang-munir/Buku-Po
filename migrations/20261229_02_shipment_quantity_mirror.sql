@@ -9,6 +9,15 @@ SET opening_shipped_quantity = GREATEST(oi.shipped_quantity - COALESCE((
   SELECT SUM(si.quantity) FROM bukupo.shipment_items si WHERE si.order_item_id = oi.id
 ), 0), 0);
 
+-- Rebuild the mirror from the preserved legacy baseline plus the official shipment ledger.
+UPDATE bukupo.order_items oi
+SET shipped_quantity = oi.opening_shipped_quantity + COALESCE((
+  SELECT SUM(si.quantity) FROM bukupo.shipment_items si WHERE si.order_item_id = oi.id
+), 0)
+WHERE oi.shipped_quantity <> oi.opening_shipped_quantity + COALESCE((
+  SELECT SUM(si.quantity) FROM bukupo.shipment_items si WHERE si.order_item_id = oi.id
+), 0);
+
 -- PO-6263: confirmed original quantity 100, only first shipment 50.
 -- Correct only the quantity mirror; preserve Nota, payment, and DP rows.
 UPDATE bukupo.order_items
