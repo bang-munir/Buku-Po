@@ -45,12 +45,22 @@ const OrderManager: React.FC<Props> = ({
   const [activeTab, setActiveTab] = useState<TabType>('masuk');
   const [shipmentsByOrder, setShipmentsByOrder] = useState<Record<string, any[]>>({});
   const [settlingShipmentId, setSettlingShipmentId] = useState<string | null>(null);
+  const [shipmentsLoaded, setShipmentsLoaded] = useState(false);
+  const [shipmentLoadError, setShipmentLoadError] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<string>('');
   useEffect(() => {
     let cancelled = false;
+    setShipmentsLoaded(false);
     Promise.all(state.orders.filter(o => o.status !== OrderStatus.CANCELLED).map(async o => {
-      try { return [o.id, await onGetShipments(o.id)] as const; } catch { return [o.id, []] as const; }
-    })).then(entries => { if (!cancelled) setShipmentsByOrder(Object.fromEntries(entries)); });
+      try { return { id: o.id, rows: await onGetShipments(o.id), failed: false }; }
+      catch { return { id: o.id, rows: [], failed: true }; }
+    })).then(entries => {
+      if (!cancelled) {
+        setShipmentsByOrder(Object.fromEntries(entries.map(entry => [entry.id, entry.rows])));
+        setShipmentLoadError(entries.some(entry => entry.failed));
+        setShipmentsLoaded(true);
+      }
+    });
     return () => { cancelled = true; };
   }, [state.orders]);
 
@@ -667,6 +677,7 @@ const OrderManager: React.FC<Props> = ({
                            </div>
                              <button 
                                title="Batal Kirim (Reset)"
+                               disabled={!shipmentsLoaded || shipmentLoadError || (shipmentsByOrder[o.id] || []).length > 0}
                                onClick={async (e) => {
                                  e.stopPropagation();
                                  if (requestConfirm) {
