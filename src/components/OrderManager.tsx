@@ -723,7 +723,7 @@ const OrderManager: React.FC<Props> = ({
                                    }
                                  }
                                }}
-                               disabled={(shipmentsByOrder[o.id] || []).length > 0}
+
                                 className="bg-slate-100 text-slate-400 p-1.5 rounded-lg hover:text-amber-600 hover:bg-amber-50"
                             >
                                <RotateCcw size={13} />
