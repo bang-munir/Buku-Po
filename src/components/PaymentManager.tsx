@@ -547,7 +547,14 @@ const PaymentManager: React.FC<Props> = ({
       const isDepositPayment = p?.note?.includes('[Potong DP]');
       
       if (isDepositPayment) {
-        // Refund ke saldo deposit
+        // Refund ke saldo deposit; validasi total dilakukan sebelum ada perubahan.
+        const refundable = state.deposits
+          .filter(d => d.customerId === order.customerId)
+          .reduce((sum, d) => sum + Math.max(0, Number(d.usedAmount) || 0), 0);
+        if (amount > refundable) {
+          onNotify("Jumlah DP terpakai tidak mencukupi untuk pengembalian ini", "error");
+          return;
+        }
         let amountToRefund = amount;
         const customerDeps = state.deposits
           .filter(d => d.customerId === order.customerId && d.usedAmount > 0)
@@ -596,6 +603,35 @@ const PaymentManager: React.FC<Props> = ({
     const targetOrder = editingPayment ? editingPayment.order : selectedOrder;
     if (!targetOrder) return;
     
+    const paymentAmount = Number(amount);
+    if (!Number.isFinite(paymentAmount) || paymentAmount <= 0) {
+      onNotify("Nominal pembayaran harus lebih besar dari Rp0", "error");
+      return;
+    }
+
+    const customerDeposits = state.deposits.filter(d => d.customerId === targetOrder.customerId);
+    const availableDp = customerDeposits.reduce((sum, d) => {
+      const nominal = Math.max(0, Number(d.amount) || 0);
+      const used = Math.max(0, Number(d.usedAmount) || 0);
+      return sum + Math.max(0, nominal - used);
+    }, 0);
+    const usedDp = customerDeposits.reduce((sum, d) => sum + Math.max(0, Number(d.usedAmount) || 0), 0);
+    const editingDpPayment = Boolean(editingPayment && editingPayment.payment.note?.includes('[Potong DP]'));
+    const dpChange = editingDpPayment ? paymentAmount - editingPayment!.payment.amount : 0;
+
+    if (isFromBalance && paymentAmount > availableDp) {
+      onNotify(`Saldo DP tidak mencukupi. Tersedia Rp ${availableDp.toLocaleString('id-ID')}`, "error");
+      return;
+    }
+    if (editingDpPayment && dpChange > availableDp) {
+      onNotify(`Saldo DP tidak mencukupi untuk penambahan potongan. Tersedia Rp ${availableDp.toLocaleString('id-ID')}`, "error");
+      return;
+    }
+    if (editingDpPayment && dpChange < 0 && Math.abs(dpChange) > usedDp) {
+      onNotify("Pengembalian DP melebihi jumlah DP yang tercatat terpakai", "error");
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       let updatedOrder: Order;
