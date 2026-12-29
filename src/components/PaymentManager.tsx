@@ -13,7 +13,6 @@ interface Props {
   onUpdateOrder: (order: Order) => Promise<any>;
   onAddDeposit: (deposit: CustomerDeposit) => Promise<any>;
   onUpdateDeposit: (deposit: CustomerDeposit) => Promise<any>;
-  onAdjustDepositUsage: (id: string, delta: number) => Promise<any>;
   onAdjustCustomerDepositUsage: (customerId: string, delta: number) => Promise<any>;
   onDeleteDeposit: (id: string) => Promise<any>;
   onNotify: (msg: string, type: 'success' | 'error' | 'info' | 'warning') => void;
@@ -25,7 +24,6 @@ const PaymentManager: React.FC<Props> = ({
   onUpdateOrder, 
   onAddDeposit, 
   onUpdateDeposit, 
-  onAdjustDepositUsage,
   onAdjustCustomerDepositUsage,
   onDeleteDeposit, 
   onNotify,
