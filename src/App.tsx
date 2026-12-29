@@ -129,16 +129,27 @@ const App: React.FC = () => {
           
           // 1. Refund depositUsed
           if (order.depositUsed && order.depositUsed > 0) {
-            let amountToRefund = order.depositUsed;
+            let amountToRefund = Number(order.depositUsed);
             const customerDeps = state.deposits
-              .filter(d => d.customerId === order.customerId && d.usedAmount > 0)
+              .filter(d => d.customerId === order.customerId && Number(d.usedAmount) > 0)
               .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+            const refundable = customerDeps.reduce(
+              (sum, dep) => sum + Math.max(0, Number(dep.usedAmount) || 0),
+              0
+            );
+            if (refundable < amountToRefund) {
+              throw new Error('DP terpakai tidak mencukupi untuk dikembalikan. Order tidak jadi dihapus.');
+            }
 
             for (const dep of customerDeps) {
               if (amountToRefund <= 0) break;
-              const refund = Math.min(dep.usedAmount, amountToRefund);
+              const refund = Math.min(Math.max(0, Number(dep.usedAmount) || 0), amountToRefund);
+              if (refund <= 0) continue;
               await dbService.adjustDepositUsage(dep.id, -refund);
               amountToRefund -= refund;
+            }
+            if (amountToRefund > 0) {
+              throw new Error('Pengembalian DP belum lengkap. Order tidak jadi dihapus.');
             }
           }
 
