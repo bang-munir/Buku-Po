@@ -411,6 +411,76 @@ ordersRouter.post('/', async (c) => {
   }
 });
 
+
+/**
+ * Simpan perubahan pembayaran PO dan penyesuaian saldo DP dalam satu transaksi.
+ * Endpoint ini sengaja hanya mengubah header finansial + daftar pembayaran;
+ * item dan ledger pengiriman tidak disentuh.
+ */
+ordersRouter.post('/payment-adjustment', async (c) => {
+  try {
+    const body = await c.req.json();
+    const orderId = String(body.id || '').trim();
+    const customerId = String(body.customer_id || '').trim();
+    const dpDelta = Number(body.dp_delta || 0);
+    const cashRefund = Number(body.cash_refund || 0);
+    const payments = Array.isArray(body.payments) ? body.payments : [];
+    const downPayment = Number(body.down_payment);
+    const depositUsed = Number(body.deposit_used);
+    const total = Number(body.total);
+    const subtotal = Number(body.subtotal);
+    if (!orderId || !customerId) return c.json({ error: 'PO dan pelanggan wajib diisi' }, 400);
+    if (![dpDelta, cashRefund, downPayment, depositUsed, total, subtotal].every(Number.isFinite)
+      || cashRefund < 0 || downPayment < 0 || depositUsed < 0 || total < 0 || subtotal < 0) {
+      return c.json({ error: 'Nominal pembayaran tidak valid' }, 400);
+    }
+    for (const payment of payments) {
+      if (!Number.isFinite(Number(payment.amount)) || Number(payment.amount) <= 0 || !payment.id) {
+        return c.json({ error: 'Data pembayaran tidak valid' }, 400);
+      }
+    }
+
+    const sql = neonQuery();
+    const queries: any[] = [];
+    if (dpDelta !== 0) {
+      queries.push(sql`SELECT bukupo.adjust_customer_deposit_usage(${customerId}, ${dpDelta})`);
+    }
+    if (cashRefund > 0) {
+      queries.push(sql`
+        INSERT INTO bukupo.deposits
+          (id, customer_id, customer_name, amount, used_amount, date, notes)
+        VALUES
+          (${crypto.randomUUID()}, ${customerId}, ${body.customer_name || ''},
+           ${cashRefund}, 0, now(), ${body.cash_refund_note || 'Pengembalian pembayaran PO'})
+      `);
+    }
+    queries.push(sql`
+      UPDATE bukupo.orders
+      SET down_payment = ${downPayment},
+          deposit_used = ${depositUsed},
+          total = ${total},
+          subtotal = ${subtotal},
+          status = ${body.status || 'PENDING'}
+      WHERE id = ${orderId} AND customer_id = ${customerId}
+    `);
+    queries.push(sql`DELETE FROM bukupo.payments WHERE order_id = ${orderId}`);
+    for (const payment of payments) {
+      queries.push(sql`
+        INSERT INTO bukupo.payments (id, order_id, amount, date, note)
+        VALUES (${String(payment.id)}, ${orderId}, ${Number(payment.amount)},
+                ${payment.date || new Date().toISOString()}, ${payment.note || ''})
+      `);
+    }
+    await sql.transaction(queries);
+    return c.json({ ok: true });
+  } catch (err: any) {
+    const message = err?.message || 'Gagal menyimpan perubahan pembayaran';
+    const status = /Saldo DP pelanggan tidak mencukupi|DP terpakai tidak mencukupi/i.test(message) ? 409 : 400;
+    console.error('Failed to save payment adjustment', err);
+    return c.json({ error: message }, status);
+  }
+});
+
 ordersRouter.delete('/:id', async (c) => {
   try {
     const id = c.req.param('id');
