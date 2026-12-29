@@ -302,6 +302,7 @@ export const dbService = {
         subtotal: Number(order.subtotal) || 0,
         total: Number(order.total) || 0,
         status: order.status,
+        expected_payment_ids: expectedPaymentIds,
         payments: (order.payments || []).map(p => ({
           id: p.id,
           amount: Number(p.amount) || 0,
