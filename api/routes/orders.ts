@@ -353,6 +353,11 @@ ordersRouter.post('/', async (c) => {
                 THEN bukupo.order_items.shipped_quantity
               ELSE EXCLUDED.shipped_quantity
             END,
+            opening_shipped_quantity = CASE
+              WHEN EXISTS (SELECT 1 FROM bukupo.shipment_items si WHERE si.order_item_id = bukupo.order_items.id)
+                THEN bukupo.order_items.opening_shipped_quantity
+              ELSE EXCLUDED.shipped_quantity
+            END,
             unit_price = EXCLUDED.unit_price,
             cost_price = EXCLUDED.cost_price
           WHERE bukupo.order_items.order_id = EXCLUDED.order_id
