@@ -483,6 +483,51 @@ ordersRouter.post('/payment-adjustment', async (c) => {
   }
 });
 
+
+/**
+ * Hapus PO dan pulihkan seluruh pembayaran dalam satu transaksi.
+ * Jika salah satu refund atau penghapusan gagal, seluruh transaksi dibatalkan.
+ */
+ordersRouter.post('/:id/delete-with-refund', async (c) => {
+  try {
+    const id = c.req.param('id');
+    const body = await c.req.json();
+    const customerId = String(body.customer_id || '').trim();
+    const dpRefund = Number(body.dp_refund || 0);
+    const cashRefund = Number(body.cash_refund || 0);
+    if (!id || !customerId || !Number.isFinite(dpRefund) || !Number.isFinite(cashRefund)
+      || dpRefund < 0 || cashRefund < 0) {
+      return c.json({ error: 'Data pengembalian PO tidak valid' }, 400);
+    }
+    const sql = neonQuery();
+    const queries: any[] = [];
+    // Lock PO dan pastikan pelanggan cocok sebelum menyentuh saldo DP.
+    queries.push(sql`SELECT CASE WHEN COUNT(*) = 1 THEN 1 ELSE 1/0 END AS valid FROM (SELECT id FROM bukupo.orders WHERE id = ${id} AND customer_id = ${customerId} FOR UPDATE) locked_order`);
+    if (dpRefund > 0) {
+      queries.push(sql`SELECT bukupo.adjust_customer_deposit_usage(${customerId}, ${-dpRefund})`);
+    }
+    if (cashRefund > 0) {
+      queries.push(sql`
+        INSERT INTO bukupo.deposits
+          (id, customer_id, customer_name, amount, used_amount, date, notes)
+        VALUES
+          (${crypto.randomUUID()}, ${customerId}, ${body.customer_name || ''},
+           ${cashRefund}, 0, now(), ${body.cash_refund_note || 'Pengembalian pembayaran PO yang dihapus'})
+      `);
+    }
+    queries.push(sql`DELETE FROM bukupo.payments WHERE order_id = ${id}`);
+    queries.push(sql`DELETE FROM bukupo.order_items WHERE order_id = ${id}`);
+    queries.push(sql`DELETE FROM bukupo.orders WHERE id = ${id} AND customer_id = ${customerId}`);
+    await sql.transaction(queries);
+    return c.json({ ok: true });
+  } catch (err: any) {
+    const message = err?.message || 'Gagal menghapus PO dan mengembalikan pembayaran';
+    const status = /DP terpakai tidak mencukupi/i.test(message) ? 409 : 400;
+    console.error('Failed to delete order with refund', err);
+    return c.json({ error: message }, status);
+  }
+});
+
 ordersRouter.delete('/:id', async (c) => {
   try {
     const id = c.req.param('id');
