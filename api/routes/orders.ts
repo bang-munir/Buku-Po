@@ -442,6 +442,8 @@ ordersRouter.post('/payment-adjustment', async (c) => {
 
     const sql = neonQuery();
     const queries: any[] = [];
+    // Kunci PO lebih dahulu dan gagalkan transaksi bila PO/pelanggan tidak cocok.
+    queries.push(sql`SELECT CASE WHEN COUNT(*) = 1 THEN 1 ELSE 1/0 END AS valid FROM (SELECT id FROM bukupo.orders WHERE id = ${orderId} AND customer_id = ${customerId} FOR UPDATE) locked_order`);
     if (dpDelta !== 0) {
       queries.push(sql`SELECT bukupo.adjust_customer_deposit_usage(${customerId}, ${dpDelta})`);
     }
