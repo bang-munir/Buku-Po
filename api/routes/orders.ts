@@ -365,16 +365,21 @@ ordersRouter.post('/', async (c) => {
         }
       }
 
-      queries.push(sql`DELETE FROM bukupo.payments WHERE order_id = ${orderId}`);
-
+      // Upsert pembayaran yang dikirim; jangan hapus riwayat yang tidak ada
+      // di payload. Penghapusan pembayaran harus melalui alur koreksi khusus.
       if (body.payments && body.payments.length > 0) {
         for (const payment of body.payments) {
           const paymentId = payment.id && payment.id.length > 10 ? payment.id : crypto.randomUUID();
           queries.push(sql`
-          INSERT INTO bukupo.payments (id, order_id, amount, date, note)
-          VALUES (${paymentId}, ${orderId}, ${Number(payment.amount) || 0},
-            ${payment.date || new Date().toISOString()}, ${payment.note || ''})
-        `);
+            INSERT INTO bukupo.payments (id, order_id, amount, date, note)
+            VALUES (${paymentId}, ${orderId}, ${Number(payment.amount) || 0},
+              ${payment.date || new Date().toISOString()}, ${payment.note || ''})
+            ON CONFLICT (id) DO UPDATE
+            SET amount = EXCLUDED.amount,
+                date = EXCLUDED.date,
+                note = EXCLUDED.note
+            WHERE bukupo.payments.order_id = EXCLUDED.order_id
+          `);
         }
       }
 
