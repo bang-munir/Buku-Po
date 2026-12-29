@@ -774,7 +774,7 @@ const OrderManager: React.FC<Props> = ({
               </div>
               <div>
                 <label className="mb-2 block text-xs font-semibold text-slate-700">Uang tunai / transfer diterima (Rp)</label>
-                <input type="number" min="0" max={Number(settlementTarget.shipment.subtotal)} step="1" value={settlementCash} onChange={e => setSettlementCash(e.target.value)} className="w-full rounded-xl border border-slate-300 px-4 py-3 text-lg font-semibold text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100" placeholder="Masukkan nominal diterima" />
+                <input type="text" inputMode="numeric" value={settlementCash === '' ? '' : Number(settlementCash).toLocaleString('id-ID')} onChange={e => setSettlementCash(e.target.value.replace(/\D/g, ''))} className="w-full rounded-xl border border-slate-300 px-4 py-3 text-lg font-semibold text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100" placeholder="Contoh: 2.000.000" />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-xl border border-indigo-100 bg-indigo-50 p-3"><p className="text-[10px] font-semibold text-indigo-700">Potong DP otomatis</p><p className="mt-1 text-base font-bold text-indigo-900">Rp {Math.max(0, (Number(settlementTarget.shipment.subtotal)||0) - (Number(settlementCash)||0)).toLocaleString('id-ID')}</p></div>
