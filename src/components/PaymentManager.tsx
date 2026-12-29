@@ -540,7 +540,11 @@ const PaymentManager: React.FC<Props> = ({
   const handleDeletePayment = async (order: Order, paymentId: string) => {
     try {
       const p = order.payments.find(p => p.id === paymentId);
-      const amount = p?.amount || 0;
+      if (!p) {
+        onNotify('Pembayaran tidak ditemukan. Muat ulang data lalu coba lagi.', 'warning');
+        return;
+      }
+      const amount = Number(p.amount) || 0;
       const updatedPayments = order.payments.filter(p => p.id !== paymentId);
       const updatedTotal = order.total + amount;
       
