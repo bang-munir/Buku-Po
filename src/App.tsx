@@ -127,43 +127,28 @@ const App: React.FC = () => {
         try {
           setIsRefreshing(true);
           
-          // 1. Refund depositUsed
-          if (order.depositUsed && order.depositUsed > 0) {
-            let amountToRefund = Number(order.depositUsed);
-            const customerDeps = state.deposits
-              .filter(d => d.customerId === order.customerId && Number(d.usedAmount) > 0)
-              .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-            const refundable = customerDeps.reduce(
-              (sum, dep) => sum + Math.max(0, Number(dep.usedAmount) || 0),
-              0
-            );
-            if (refundable < amountToRefund) {
-              throw new Error('DP terpakai tidak mencukupi untuk dikembalikan. Order tidak jadi dihapus.');
-            }
-
-            // Pengembalian seluruh DP order dilakukan atomik; jika saldo berubah,
-            // fungsi database membatalkan seluruh penyesuaian tanpa refund parsial.
-            await dbService.adjustCustomerDepositUsage(order.customerId, -amountToRefund);
-          }
-
-          // 2. Any other payments should be added as a NEW deposit
-          const cashPaid = (order.downPayment || 0) + (order.payments || [])
+          const dpRefund = Math.max(0, Number(order.depositUsed) || 0);
+          const cashPaid = (Number(order.downPayment) || 0) + (order.payments || [])
             .filter(p => !p.note?.includes('[Potong DP]'))
-            .reduce((sum, p) => sum + p.amount, 0);
+            .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
 
-          if (cashPaid > 0) {
-            await dbService.upsertDeposit({
-              id: `ref_${Date.now()}_${id}`,
-              customerId: order.customerId,
-              customerName: order.customerName,
-              amount: cashPaid,
-              usedAmount: 0,
-              date: new Date().toISOString(),
-              notes: `REFUND: Order ${order.invoiceNumber}`
-            } as any);
+          // Refund DP, pencatatan uang tunai, dan penghapusan PO dilakukan
+          // dalam satu transaksi server agar tidak ada saldo setengah berubah.
+          const refundable = state.deposits
+            .filter(d => d.customerId === order.customerId)
+            .reduce((sum, dep) => sum + Math.max(0, Number(dep.usedAmount) || 0), 0);
+          if (dpRefund > refundable) {
+            throw new Error('DP terpakai tidak mencukupi untuk dikembalikan. Order tidak jadi dihapus.');
           }
+          await dbService.deleteOrderWithRefund(
+            id,
+            order.customerId,
+            order.customerName,
+            dpRefund,
+            cashPaid,
+            `REFUND: Order ${order.invoiceNumber}`
+          );
 
-          await dbService.deleteOrder(id);
           showNotify("Data telah dihapus & saldo dipulihkan", "success");
           
           if (state.activeOrder?.id === id) {
