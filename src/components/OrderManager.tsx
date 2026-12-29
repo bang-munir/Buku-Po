@@ -77,7 +77,7 @@ const OrderManager: React.FC<Props> = ({
     const { shipment, order } = settlementTarget;
     const subtotal = Number(shipment.subtotal) || 0;
     const cash = Number(settlementCash);
-    if (!Number.isFinite(cash) || cash < 0 || cash > subtotal) { onNotify('Nominal tunai/transfer harus antara Rp 0 dan subtotal nota.', 'error'); return; }
+    if (!Number.isFinite(cash) || cash < 0 || cash > subtotal) { onNotify('Nominal transfer harus antara Rp 0 dan subtotal nota.', 'error'); return; }
     const dp = subtotal - cash;
     const availableDP = state.deposits.filter(d => d.customerId === order.customerId).reduce((sum, d) => sum + Math.max(0, Number(d.amount || 0) - Number(d.usedAmount || 0)), 0);
     if (dp > availableDP) { onNotify(`Saldo DP tidak cukup. Dibutuhkan Rp ${dp.toLocaleString('id-ID')}, tersedia Rp ${availableDP.toLocaleString('id-ID')}.`, 'error'); return; }
@@ -773,14 +773,14 @@ const OrderManager: React.FC<Props> = ({
                 <p className="mt-1 text-[11px] text-slate-500">Pelunasan hanya berlaku untuk nota pengiriman ini.</p>
               </div>
               <div>
-                <label className="mb-2 block text-xs font-semibold text-slate-700">Uang tunai / transfer diterima (Rp)</label>
+                <label className="mb-2 block text-xs font-semibold text-slate-700">Transfer diterima (Rp)</label>
                 <input type="text" inputMode="numeric" value={settlementCash === '' ? '' : Number(settlementCash).toLocaleString('id-ID')} onChange={e => setSettlementCash(e.target.value.replace(/\D/g, ''))} className="w-full rounded-xl border border-slate-300 px-4 py-3 text-lg font-semibold text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100" placeholder="Contoh: 2.000.000" />
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-xl border border-indigo-100 bg-indigo-50 p-3"><p className="text-[10px] font-semibold text-indigo-700">Potong DP otomatis</p><p className="mt-1 text-base font-bold text-indigo-900">Rp {Math.max(0, (Number(settlementTarget.shipment.subtotal)||0) - (Number(settlementCash)||0)).toLocaleString('id-ID')}</p></div>
+                <div className="rounded-xl border border-indigo-100 bg-indigo-50 p-3"><p className="text-[10px] font-semibold text-indigo-700">Perkiraan sisa DP</p><p className="mt-1 text-base font-bold text-indigo-900">Rp {Math.max(0, state.deposits.filter(d => d.customerId === settlementTarget.order.customerId).reduce((sum,d) => sum + Math.max(0, Number(d.amount||0)-Number(d.usedAmount||0)),0) - Math.max(0, (Number(settlementTarget.shipment.subtotal)||0) - (Number(settlementCash)||0))).toLocaleString('id-ID')}</p></div>
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3"><p className="text-[10px] font-semibold text-slate-600">Saldo DP tersedia</p><p className="mt-1 text-base font-bold text-slate-900">Rp {state.deposits.filter(d => d.customerId === settlementTarget.order.customerId).reduce((sum,d) => sum + Math.max(0, Number(d.amount||0)-Number(d.usedAmount||0)),0).toLocaleString('id-ID')}</p></div>
               </div>
-              <p className="text-[11px] leading-relaxed text-slate-500">Sisa pembayaran nota akan otomatis ditutup menggunakan DP. QTY yang masih berada di tab Kerja tidak ikut dilunasi.</p>
+              <p className="text-[11px] leading-relaxed text-slate-500">Perkiraan sisa DP dihitung setelah kekurangan pembayaran nota ditutup dari saldo DP. Nilai akhir mengikuti hasil transaksi. QTY yang masih berada di tab Kerja tidak ikut dilunasi.</p>
             </div>
             <div className="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50/70 px-6 py-4 sm:flex-row sm:justify-end">
               <button type="button" disabled={!!settlingShipmentId} onClick={() => setSettlementTarget(null)} className="rounded-xl border border-slate-200 bg-white px-5 py-3 text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button>
