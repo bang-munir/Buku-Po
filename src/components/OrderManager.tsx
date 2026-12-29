@@ -78,10 +78,6 @@ const OrderManager: React.FC<Props> = ({
   const [progressOrder, setProgressOrder] = useState<Order | null>(null);
   const [progressQtys, setProgressQtys] = useState<Record<string, number | string>>({});
   const [progressMode, setProgressMode] = useState<'START' | 'SHIP'>('START');
-  const [progressUseDeposit, setProgressUseDeposit] = useState<number | ''>('');
-  const [shippingSenderName, setShippingSenderName] = useState(() => localStorage.getItem('app_sender_name') || '');
-  const [shippingSenderPhone, setShippingSenderPhone] = useState(() => localStorage.getItem('app_sender_phone') || '');
-  const [shippingRemarks, setShippingRemarks] = useState('');
 
   useEffect(() => {
     if (editingOrder) {
@@ -212,52 +208,13 @@ const OrderManager: React.FC<Props> = ({
       });
 
       const isFullyCompleted = updatedItems.every(i => i.shippedQuantity >= i.quantity);
-      const balanceUsed = Number(progressUseDeposit) || 0;
 
-      const newPayments = [...(progressOrder.payments || [])];
-      if (balanceUsed > 0) {
-        newPayments.push({
-          id: `pay_ship_balance_${Date.now()}`,
-          amount: balanceUsed,
-          date: progressOrder.orderDate,
-          note: `[Potong DP] Dp Masuk (Nota ${progressOrder.invoiceNumber})`
-        });
-      }
-
-      // Update deposit data first (before final order update to avoid sync issues)
-      if (balanceUsed > 0) {
-        let amountToDeduct = balanceUsed;
-        const customerDeps = state.deposits
-          .filter(d => d.customerId === progressOrder.customerId && (d.amount - d.usedAmount) > 0)
-          .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-
-        for (const dep of customerDeps) {
-          if (amountToDeduct <= 0) break;
-          const available = dep.amount - dep.usedAmount;
-          const deduct = Math.min(available, amountToDeduct);
-          
-          await onUpdateDeposit({
-            ...dep,
-            usedAmount: dep.usedAmount + deduct
-          });
-          amountToDeduct -= deduct;
-        }
-      }
-
-      // Final Order Update triggers last sync
+      // Pengiriman hanya memperbarui kuantitas produksi dan terkirim.
+      // DP, pembayaran, total tagihan, dan catatan PO tidak disentuh.
       const finalOrder: Order = {
         ...progressOrder,
         items: updatedItems,
-        status: isFullyCompleted ? OrderStatus.SHIPPED : progressOrder.status,
-        downPayment: (progressOrder.downPayment || 0) + balanceUsed,
-        depositUsed: (progressOrder.depositUsed || 0) + balanceUsed,
-        total: Math.max(0, (progressOrder.total || 0) - balanceUsed),
-        payments: newPayments,
-        notes: progressMode === 'SHIP' ? JSON.stringify({
-          senderName: shippingSenderName.trim(),
-          senderPhone: shippingSenderPhone.trim(),
-          remarks: shippingRemarks.trim()
-        }) : progressOrder.notes
+        status: isFullyCompleted ? OrderStatus.SHIPPED : progressOrder.status
       };
 
       await onUpdateOrder(finalOrder);
@@ -270,14 +227,14 @@ const OrderManager: React.FC<Props> = ({
           if (progressQtys[id]) sessionQtys[id] = Number(progressQtys[id]);
         });
         // We delay slightly to allow parent state to sync if needed
+        setActiveTab('dikirim');
         setTimeout(() => {
-          onViewShippingInvoice(finalOrder, sessionQtys, balanceUsed);
+          onViewShippingInvoice(finalOrder, sessionQtys);
         }, 300);
       }
 
       setProgressOrder(null);
       setProgressQtys({});
-      setProgressUseDeposit('');
     } catch (err: any) {
       console.error("Progress update error:", err);
     } finally {
@@ -623,10 +580,6 @@ const OrderManager: React.FC<Props> = ({
                                 setProgressOrder(o); 
                                 setProgressMode('SHIP'); 
                                 setProgressQtys(Object.fromEntries(o.items.map(i => [i.id, '']))); 
-                                setProgressUseDeposit('');
-                                setShippingSenderName(localStorage.getItem('app_sender_name') || '');
-                                setShippingSenderPhone(localStorage.getItem('app_sender_phone') || '');
-                                setShippingRemarks('');
                               }} 
                               className="bg-indigo-600 text-white px-3 py-1 rounded-lg text-[8px] font-black uppercase shadow-sm hover:bg-indigo-700"
                             >
@@ -862,102 +815,7 @@ const OrderManager: React.FC<Props> = ({
                 })}
               </div>
 
-              {progressMode === 'SHIP' && (
-                <>
-                  <div className="p-6 bg-indigo-50 rounded-2xl border border-indigo-100 space-y-4">
-                    <div className="flex justify-between items-center">
-                      <div className="flex items-center gap-2">
-                        <Wallet className="text-indigo-600" size={16} />
-                        <span className="text-[10px] font-black text-indigo-600 uppercase tracking-widest">Dp Masuk</span>
-                      </div>
-                      {progressOrder && (
-                        <span className="text-[9px] font-bold text-slate-400">Tersedia: Rp {
-                          state.deposits
-                            .filter(d => d.customerId === progressOrder.customerId)
-                            .reduce((sum, d) => sum + (d.amount - d.usedAmount), 0)
-                            .toLocaleString()
-                        }</span>
-                      )}
-                    </div>
-                    
-                    <div className="space-y-1">
-                      <label className="text-[8px] font-black text-indigo-400 uppercase tracking-widest ml-1">Nominal Rp</label>
-                      <input 
-                        type="number" 
-                        placeholder="0" 
-                        className="w-full px-3 py-2.5 rounded-xl bg-white border border-indigo-100 font-black text-indigo-700 text-xs focus:ring-4 focus:ring-indigo-500/10 outline-none"
-                        value={progressUseDeposit ?? ''}
-                        onChange={e => {
-                          const val = e.target.value;
-                          const num = Number(val);
-                          if (val === '') {
-                            setProgressUseDeposit(0);
-                          } else {
-                            const available = state.deposits
-                                .filter(d => d.customerId === progressOrder?.customerId)
-                                .reduce((sum, d) => sum + (d.amount - d.usedAmount), 0);
-                            setProgressUseDeposit(isNaN(num) ? 0 : Math.min(available, num));
-                          }
-                        }}
-                      />
-                    </div>
-                    <p className="text-[9px] font-bold text-indigo-500 italic">DP ini akan otomatis memotong saldo tabungan pelanggan.</p>
-                  </div>
 
-                  <div className="p-6 bg-slate-50 rounded-2xl border border-slate-100 space-y-4">
-                    <p className="text-[10px] font-black text-slate-700 uppercase tracking-widest">Detail Pengiriman</p>
-                    
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <div className="flex justify-between items-center px-1">
-                          <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Nama Pengirim</label>
-                          {localStorage.getItem('app_sender_name') && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setShippingSenderName(localStorage.getItem('app_sender_name') || '');
-                                setShippingSenderPhone(localStorage.getItem('app_sender_phone') || '');
-                              }}
-                              className="text-[8px] font-black text-indigo-600 uppercase tracking-wider hover:underline"
-                            >
-                              Gunakan Default
-                            </button>
-                          )}
-                        </div>
-                        <input 
-                          type="text"
-                          placeholder="Nama pengirim..."
-                          className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 font-bold text-xs uppercase focus:ring-2 focus:ring-indigo-500 outline-none"
-                          value={shippingSenderName}
-                          onChange={e => setShippingSenderName(e.target.value)}
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest ml-1">No. Telp Pengirim</label>
-                        <input 
-                          type="text"
-                          placeholder="No. Telp pengirim..."
-                          className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 font-bold text-xs uppercase focus:ring-2 focus:ring-indigo-500 outline-none"
-                          value={shippingSenderPhone}
-                          onChange={e => setShippingSenderPhone(e.target.value)}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest ml-1">Keterangan Kirim (Opsional)</label>
-                      <input 
-                        type="text"
-                        placeholder="Keterangan / catatan tambahan..."
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 font-bold text-xs focus:ring-2 focus:ring-indigo-500 outline-none"
-                        value={shippingRemarks}
-                        onChange={e => setShippingRemarks(e.target.value)}
-                      />
-                    </div>
-                  </div>
-                </>
-              )}
 
               <div className="pt-4 border-t border-slate-50 flex justify-end">
                  <button 
