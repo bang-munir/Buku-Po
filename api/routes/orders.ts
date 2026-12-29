@@ -478,8 +478,9 @@ ordersRouter.post('/payment-adjustment', async (c) => {
     await sql.transaction(queries);
     return c.json({ ok: true });
   } catch (err: any) {
-    const message = err?.message || 'Gagal menyimpan perubahan pembayaran';
-    const status = /Saldo DP pelanggan tidak mencukupi|DP terpakai tidak mencukupi/i.test(message) ? 409 : 400;
+    const rawMessage = err?.message || 'Gagal menyimpan perubahan pembayaran';
+    const message = /division by zero/i.test(rawMessage) ? 'Data PO atau pembayaran sudah berubah. Muat ulang data lalu coba lagi.' : rawMessage;
+    const status = /Saldo DP pelanggan tidak mencukupi|DP terpakai tidak mencukupi|sudah berubah/i.test(message) ? 409 : 400;
     console.error('Failed to save payment adjustment', err);
     return c.json({ error: message }, status);
   }
@@ -523,8 +524,9 @@ ordersRouter.post('/:id/delete-with-refund', async (c) => {
     await sql.transaction(queries);
     return c.json({ ok: true });
   } catch (err: any) {
-    const message = err?.message || 'Gagal menghapus PO dan mengembalikan pembayaran';
-    const status = /DP terpakai tidak mencukupi/i.test(message) ? 409 : 400;
+    const rawMessage = err?.message || 'Gagal menghapus PO dan mengembalikan pembayaran';
+    const message = /division by zero/i.test(rawMessage) ? 'PO sudah berubah atau tidak ditemukan. Muat ulang data lalu coba lagi.' : rawMessage;
+    const status = /DP terpakai tidak mencukupi|sudah berubah|tidak ditemukan/i.test(message) ? 409 : 400;
     console.error('Failed to delete order with refund', err);
     return c.json({ error: message }, status);
   }
