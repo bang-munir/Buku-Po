@@ -141,16 +141,9 @@ const App: React.FC = () => {
               throw new Error('DP terpakai tidak mencukupi untuk dikembalikan. Order tidak jadi dihapus.');
             }
 
-            for (const dep of customerDeps) {
-              if (amountToRefund <= 0) break;
-              const refund = Math.min(Math.max(0, Number(dep.usedAmount) || 0), amountToRefund);
-              if (refund <= 0) continue;
-              await dbService.adjustDepositUsage(dep.id, -refund);
-              amountToRefund -= refund;
-            }
-            if (amountToRefund > 0) {
-              throw new Error('Pengembalian DP belum lengkap. Order tidak jadi dihapus.');
-            }
+            // Pengembalian seluruh DP order dilakukan atomik; jika saldo berubah,
+            // fungsi database membatalkan seluruh penyesuaian tanpa refund parsial.
+            await dbService.adjustCustomerDepositUsage(order.customerId, -amountToRefund);
           }
 
           // 2. Any other payments should be added as a NEW deposit
@@ -537,6 +530,7 @@ const App: React.FC = () => {
                         onAddDeposit={(d) => dbService.upsertDeposit(d).then(() => loadAllData(true)).catch(e => { showNotify(e.message, "error"); throw e; })} 
                         onUpdateDeposit={(d) => dbService.upsertDeposit(d).then(() => loadAllData(true)).catch(e => { showNotify(e.message, "error"); throw e; })}
                          onAdjustDepositUsage={(id, delta) => dbService.adjustDepositUsage(id, delta).then(() => loadAllData(true)).catch(e => { showNotify(e.message, "error"); throw e; })}
+                        onAdjustCustomerDepositUsage={(customerId, delta) => dbService.adjustCustomerDepositUsage(customerId, delta).then(() => loadAllData(true)).catch(e => { showNotify(e.message, "error"); throw e; })}
                         onDeleteDeposit={(id) => {
                           const dep = state.deposits.find(d => d.id === id);
                           const isUsed = dep && dep.usedAmount > 0;
