@@ -30,32 +30,49 @@ depositsRouter.get('/', async (c) => {
 depositsRouter.post('/', async (c) => {
   try {
     const body = await c.req.json();
-    const { id, customer_id, customer_name, amount, used_amount, date, notes } = body;
-    if (!id) {
-      return c.json({ error: 'id wajib diisi' }, 400);
-    }
+    const { id, customer_id, customer_name, amount, date, notes } = body;
+    if (!id) return c.json({ error: 'id wajib diisi' }, 400);
     const depositAmount = Number(amount);
-    const usedAmount = Number(used_amount);
-    if (!Number.isFinite(depositAmount) || depositAmount <= 0 ||
-        !Number.isFinite(usedAmount) || usedAmount < 0 || usedAmount > depositAmount) {
-      return c.json({ error: 'Nominal DP harus lebih besar dari nol dan tidak boleh lebih kecil dari DP yang sudah terpakai' }, 400);
-    }
+    if (!Number.isFinite(depositAmount) || depositAmount <= 0) return c.json({ error: 'Nominal DP harus lebih besar dari nol' }, 400);
     const sql = neonQuery();
-    await sql`
+    const result = await sql`
       INSERT INTO bukupo.deposits (id, customer_id, customer_name, amount, used_amount, date, notes)
-      VALUES (${id}, ${customer_id || ''}, ${customer_name || ''}, ${depositAmount}, ${usedAmount}, ${date || new Date().toISOString()}, ${notes || ''})
+      VALUES (${id}, ${customer_id || ''}, ${customer_name || ''}, ${depositAmount}, 0, ${date || new Date().toISOString()}, ${notes || ''})
       ON CONFLICT (id) DO UPDATE SET
         customer_id = EXCLUDED.customer_id,
         customer_name = EXCLUDED.customer_name,
         amount = EXCLUDED.amount,
-        used_amount = EXCLUDED.used_amount,
         date = EXCLUDED.date,
         notes = EXCLUDED.notes
+      WHERE EXCLUDED.amount >= bukupo.deposits.used_amount
+      RETURNING id
     `;
+    if (result.length === 0) return c.json({ error: 'Nominal DP tidak boleh lebih kecil dari DP yang sudah terpakai' }, 409);
     return c.json({ ok: true });
   } catch {
     console.error('Failed to upsert deposit');
     return c.json({ error: 'Terjadi kesalahan saat memproses deposit' }, 500);
+  }
+});
+
+depositsRouter.post('/:id/usage', async (c) => {
+  try {
+    const id = c.req.param('id');
+    const body = await c.req.json();
+    const delta = Number(body.delta);
+    if (!Number.isFinite(delta) || delta === 0) return c.json({ error: 'Perubahan pemakaian DP tidak valid' }, 400);
+    const sql = neonQuery();
+    const result = await sql`
+      UPDATE bukupo.deposits
+      SET used_amount = used_amount + ${delta}
+      WHERE id = ${id} AND used_amount + ${delta} >= 0 AND used_amount + ${delta} <= amount
+      RETURNING id, used_amount
+    `;
+    if (result.length === 0) return c.json({ error: 'Saldo DP berubah atau tidak mencukupi. Muat ulang data lalu coba lagi.' }, 409);
+    return c.json({ ok: true, usedAmount: result[0].used_amount });
+  } catch {
+    console.error('Failed to adjust deposit usage');
+    return c.json({ error: 'Terjadi kesalahan saat memperbarui pemakaian DP' }, 500);
   }
 });
 
