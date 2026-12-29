@@ -45,9 +45,10 @@ depositsRouter.post('/', async (c) => {
         date = EXCLUDED.date,
         notes = EXCLUDED.notes
       WHERE EXCLUDED.amount >= bukupo.deposits.used_amount
+        AND EXCLUDED.customer_id = bukupo.deposits.customer_id
       RETURNING id
     `;
-    if (result.length === 0) return c.json({ error: 'Nominal DP tidak boleh lebih kecil dari DP yang sudah terpakai' }, 409);
+    if (result.length === 0) return c.json({ error: 'Nominal DP tidak boleh di bawah DP terpakai atau dipindahkan ke pelanggan lain' }, 409);
     return c.json({ ok: true });
   } catch {
     console.error('Failed to upsert deposit');
