@@ -330,11 +330,11 @@ ordersRouter.post('/', async (c) => {
         for (const item of body.items) {
           const itemId = item.id && item.id.length > 10 ? item.id : crypto.randomUUID();
           queries.push(sql`
-          INSERT INTO bukupo.order_items (id, order_id, product_id, name, quantity, processing_quantity, shipped_quantity, unit_price, cost_price)
+          INSERT INTO bukupo.order_items (id, order_id, product_id, name, quantity, processing_quantity, shipped_quantity, opening_shipped_quantity, unit_price, cost_price)
           VALUES (${itemId}, ${orderId}, ${item.product_id || ''}, ${item.name || ''},
             ${Number(item.quantity) || 0}, ${Number(item.processing_quantity) || 0},
-            ${Number(item.shipped_quantity) || 0}, ${Number(item.unit_price) || 0},
-            ${Number(item.cost_price) || 0})
+            ${Number(item.shipped_quantity) || 0}, ${Number(item.shipped_quantity) || 0},
+            ${Number(item.unit_price) || 0}, ${Number(item.cost_price) || 0})
           ON CONFLICT (id) DO UPDATE SET
             product_id = EXCLUDED.product_id,
             name = EXCLUDED.name,
