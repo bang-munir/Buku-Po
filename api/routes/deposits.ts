@@ -95,3 +95,24 @@ depositsRouter.delete('/:id', async (c) => {
     return c.json({ error: 'Terjadi kesalahan saat memproses deposit' }, 500);
   }
 });
+
+depositsRouter.post('/customer-usage', async (c) => {
+  try {
+    const body = await c.req.json();
+    const customerId = String(body.customer_id || '').trim();
+    const delta = Number(body.delta);
+    if (!customerId) return c.json({ error: 'customer_id wajib diisi' }, 400);
+    if (!Number.isFinite(delta) || delta === 0) return c.json({ error: 'Perubahan pemakaian DP tidak valid' }, 400);
+
+    const sql = neonQuery();
+    const rows = await sql`
+      SELECT bukupo.adjust_customer_deposit_usage(${customerId}, ${delta}) AS adjustment
+    `;
+    return c.json(rows[0]?.adjustment || {});
+  } catch (err: any) {
+    const message = err?.message || 'Gagal memperbarui saldo DP pelanggan';
+    const status = /Saldo DP pelanggan tidak mencukupi|DP terpakai tidak mencukupi/i.test(message) ? 409 : 400;
+    console.error('Failed to adjust customer deposit usage', err);
+    return c.json({ error: message }, status);
+  }
+});
