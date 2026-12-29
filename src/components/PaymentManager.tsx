@@ -10,7 +10,6 @@ import { AppState, Order, OrderStatus, PaymentRecord, CustomerDeposit } from '@/
 
 interface Props {
   state: AppState;
-  onUpdateOrder: (order: Order) => Promise<any>;
   onAddDeposit: (deposit: CustomerDeposit) => Promise<any>;
   onUpdateDeposit: (deposit: CustomerDeposit) => Promise<any>;
   onSaveOrderPaymentAtomic: (order: Order, dpDelta?: number, cashRefund?: number, cashRefundNote?: string) => Promise<any>;
@@ -21,7 +20,6 @@ interface Props {
 
 const PaymentManager: React.FC<Props> = ({ 
   state, 
-  onUpdateOrder, 
   onAddDeposit, 
   onUpdateDeposit, 
   onSaveOrderPaymentAtomic,
