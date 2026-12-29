@@ -273,6 +273,18 @@ ordersRouter.post('/', async (c) => {
       SELECT id FROM bukupo.order_items WHERE order_id = ${orderId}
     `;
     for (const row of existingItems as Record<string, any>[]) {
+      const submitted = (body.items || []).find((item: any) => String(item.id || '') === String(row.id));
+      if (submitted) {
+        const linked = await sql`
+          SELECT oi.shipped_quantity, oi.processing_quantity
+          FROM bukupo.order_items oi
+          WHERE oi.id = ${row.id}
+            AND EXISTS (SELECT 1 FROM bukupo.shipment_items si WHERE si.order_item_id = oi.id)
+        `;
+        if (linked.length && Number(submitted.quantity || 0) < Number(linked[0].shipped_quantity || 0) + Number(linked[0].processing_quantity || 0)) {
+          return c.json({ error: 'QTY PO tidak boleh lebih kecil dari jumlah yang sudah dikirim dan sedang dikerjakan.' }, 409);
+        }
+      }
       if (!submittedItemIds.has(String(row.id))) {
         const referenced = await sql`
           SELECT 1 FROM bukupo.shipment_items WHERE order_item_id = ${row.id} LIMIT 1
