@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { AppState, Order, OrderStatus, ViewType } from '@/types';
 import { Search, Download, FileText, ChevronRight, Printer, User, Edit2, Trash2, RotateCcw, Calendar } from 'lucide-react';
 import jsPDF from 'jspdf';
@@ -13,6 +13,7 @@ interface InvoiceBookProps {
   onViewInvoice: (order: Order) => void;
   setEditingOrderExtern: (order: Order | null) => void;
   setView: (view: ViewType) => void;
+  onGetShipments: (orderId: string) => Promise<any[]>;
 }
 
 const InvoiceBook: React.FC<InvoiceBookProps> = ({ 
@@ -21,7 +22,8 @@ const InvoiceBook: React.FC<InvoiceBookProps> = ({
   onDeleteOrder, 
   onNotify, 
   setEditingOrderExtern,
-  setView
+  setView,
+  onGetShipments
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterCustomer, setFilterCustomer] = useState('all');
@@ -30,6 +32,27 @@ const InvoiceBook: React.FC<InvoiceBookProps> = ({
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
+  const [shipmentsByOrder, setShipmentsByOrder] = useState<Record<string, any[]>>({});
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all(state.orders.map(async order => {
+      try { return [order.id, await onGetShipments(order.id)] as const; }
+      catch { return [order.id, []] as const; }
+    })).then(entries => { if (!cancelled) setShipmentsByOrder(Object.fromEntries(entries)); });
+    return () => { cancelled = true; };
+  }, [state.orders, onGetShipments]);
+
+  const shipmentRows = state.orders.flatMap(order => (shipmentsByOrder[order.id] || []).map(shipment => ({ order, shipment })));
+  const filteredShipments = shipmentRows.filter(({order, shipment}) => {
+    const search = searchTerm.toLowerCase();
+    const matchesSearch = String(shipment.invoice_number || '').toLowerCase().includes(search) || order.customerName.toLowerCase().includes(search);
+    const matchesCustomer = filterCustomer === 'all' || order.customerId === filterCustomer;
+    const date = String(shipment.created_at || order.orderDate).split('T')[0];
+    const month = date.slice(0,7);
+    const matchesDate = filterMode === 'all' || (filterMode === 'month' ? month === filterMonth : (!startDate || date >= startDate) && (!endDate || date <= endDate));
+    return matchesSearch && matchesCustomer && matchesDate;
+  });
 
   const formatDateString = (d: Date) => {
     const y = d.getFullYear();
@@ -51,8 +74,8 @@ const InvoiceBook: React.FC<InvoiceBookProps> = ({
   }, []);
 
   // Filter orders that are SHIPPED or COMPLETED (meaning they have been "sent" as invoices)
-  const bookOrders = state.orders.filter(order => 
-    order.status === 'COMPLETED' || order.status === 'SHIPPED'
+  const bookOrders = state.orders.filter(order =>
+    (order.status === 'COMPLETED' || order.status === 'SHIPPED') && !(shipmentsByOrder[order.id] || []).length
   ).sort((a, b) => new Date(b.orderDate).getTime() - new Date(a.orderDate).getTime());
 
   const filteredOrders = bookOrders.filter(order => {
@@ -364,6 +387,46 @@ const InvoiceBook: React.FC<InvoiceBookProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Nota per pengiriman: setiap shipment menjadi satu nota tersendiri */}
+      {filteredShipments.length > 0 && (
+        <section className="bg-white rounded-[2rem] border border-indigo-100 shadow-sm overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+            <div><h2 className="text-sm font-black text-slate-900">NOTA PENGIRIMAN</h2><p className="text-[9px] text-slate-400 font-bold">Setiap pengiriman dan pelunasan dicatat terpisah</p></div>
+            <span className="text-[10px] font-black text-indigo-600">{filteredShipments.length} Nota</span>
+          </div>
+          <div className="divide-y divide-slate-100">
+            {filteredShipments.map(({order, shipment}) => {
+              const dp = Number(shipment.deposit_applied || 0);
+              const cash = Number(shipment.cash_received || 0);
+              const remainingDP = state.deposits.filter(d => d.customerId === order.customerId).reduce((sum,d) => sum + Math.max(0, Number(d.amount || 0) - Number(d.usedAmount || 0)), 0);
+              const isExpanded = expandedOrderId === shipment.id;
+              return <div key={shipment.id}>
+                <button type="button" onClick={() => setExpandedOrderId(isExpanded ? null : shipment.id)} className="w-full text-left px-5 py-4 hover:bg-indigo-50/30 grid grid-cols-1 md:grid-cols-6 gap-2 items-center">
+                  <div><div className="text-xs font-black text-indigo-700">{shipment.invoice_number}</div><div className="text-[9px] text-slate-400">{new Date(shipment.created_at || order.orderDate).toLocaleDateString('id-ID')}</div></div>
+                  <div className="md:col-span-2"><div className="text-xs font-bold text-slate-700">{order.customerName}</div><div className="text-[9px] text-slate-400">{(shipment.items || []).map((item:any) => `${item.name} × ${item.quantity}`).join(', ')}</div></div>
+                  <div className="text-[10px]"><div className="text-slate-400">Subtotal</div><b>Rp {Number(shipment.subtotal).toLocaleString('id-ID')}</b></div>
+                  <div className="text-[10px]"><div className="text-slate-400">Transfer / DP</div><b>Rp {cash.toLocaleString('id-ID')} / Rp {dp.toLocaleString('id-ID')}</b></div>
+                  <div className="flex md:justify-end"><span className={`px-3 py-1 rounded-lg text-[9px] font-black ${shipment.status === 'PAID' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{shipment.status === 'PAID' ? 'LUNAS' : 'BELUM LUNAS'}</span></div>
+                </button>
+                {isExpanded && <div className="px-5 pb-5 bg-slate-50/60 text-[10px] space-y-3">
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    <div><span className="text-slate-400">Subtotal Nota</span><p className="font-black">Rp {Number(shipment.subtotal).toLocaleString('id-ID')}</p></div>
+                    <div><span className="text-slate-400">Transfer/Tunai</span><p className="font-black">Rp {cash.toLocaleString('id-ID')}</p></div>
+                    <div><span className="text-slate-400">DP Dipakai</span><p className="font-black text-emerald-700">Rp {dp.toLocaleString('id-ID')}</p></div>
+                    <div><span className="text-slate-400">Sisa DP Pelanggan</span><p className="font-black text-indigo-700">Rp {remainingDP.toLocaleString('id-ID')}</p></div>
+                  </div>
+                  <div className="font-bold text-slate-500">Rincian barang</div>
+                  {(shipment.items || []).map((item:any) => <div key={item.id} className="flex justify-between border-b border-slate-200 py-1"><span>{item.name} · {item.quantity} × Rp {Number(item.unit_price).toLocaleString('id-ID')}</span><b>Rp {Number(item.line_total).toLocaleString('id-ID')}</b></div>)}
+                  <div className="font-bold text-slate-500">Alokasi DP</div>
+                  {(shipment.deposit_allocations || []).length ? shipment.deposit_allocations.map((allocation:any) => <div key={allocation.deposit_id} className="flex justify-between"><span>{allocation.receipt_number || allocation.deposit_id}</span><b>Rp {Number(allocation.amount).toLocaleString('id-ID')}</b></div>) : <p className="text-slate-400">Tidak ada DP digunakan.</p>}
+                  <div className="text-slate-400">Status pelunasan: <b className={shipment.status === 'PAID' ? 'text-emerald-700' : 'text-amber-700'}>{shipment.status === 'PAID' ? 'LUNAS' : 'MENUNGGU PELUNASAN'}</b></div>
+                </div>}
+              </div>;
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Main Container for Table/Cards */}
       <div className="space-y-4">
