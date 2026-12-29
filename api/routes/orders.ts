@@ -467,12 +467,18 @@ ordersRouter.post('/payment-adjustment', async (c) => {
           status = ${body.status || 'PENDING'}
       WHERE id = ${orderId} AND customer_id = ${customerId}
     `);
-    queries.push(sql`DELETE FROM bukupo.payments WHERE order_id = ${orderId}`);
+    // Upsert hanya pembayaran yang dikirim. Pembayaran lama yang tidak ada
+    // dalam payload tidak boleh terhapus secara implisit.
     for (const payment of payments) {
       queries.push(sql`
         INSERT INTO bukupo.payments (id, order_id, amount, date, note)
         VALUES (${String(payment.id)}, ${orderId}, ${Number(payment.amount)},
                 ${payment.date || new Date().toISOString()}, ${payment.note || ''})
+        ON CONFLICT (id) DO UPDATE
+        SET amount = EXCLUDED.amount,
+            date = EXCLUDED.date,
+            note = EXCLUDED.note
+        WHERE bukupo.payments.order_id = EXCLUDED.order_id
       `);
     }
     await sql.transaction(queries);
