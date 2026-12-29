@@ -33,13 +33,19 @@ const InvoiceBook: React.FC<InvoiceBookProps> = ({
   const [endDate, setEndDate] = useState<string>('');
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [shipmentsByOrder, setShipmentsByOrder] = useState<Record<string, any[]>>({});
+  const [shipmentLoadError, setShipmentLoadError] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     Promise.all(state.orders.map(async order => {
-      try { return [order.id, await onGetShipments(order.id)] as const; }
-      catch { return [order.id, []] as const; }
-    })).then(entries => { if (!cancelled) setShipmentsByOrder(Object.fromEntries(entries)); });
+      try { return { id: order.id, rows: await onGetShipments(order.id), failed: false }; }
+      catch { return { id: order.id, rows: [], failed: true }; }
+    })).then(entries => {
+      if (!cancelled) {
+        setShipmentsByOrder(Object.fromEntries(entries.map(entry => [entry.id, entry.rows])));
+        setShipmentLoadError(entries.some(entry => entry.failed));
+      }
+    });
     return () => { cancelled = true; };
   }, [state.orders]);
 
@@ -74,7 +80,7 @@ const InvoiceBook: React.FC<InvoiceBookProps> = ({
   }, []);
 
   // Filter orders that are SHIPPED or COMPLETED (meaning they have been "sent" as invoices)
-  const bookOrders = state.orders.filter(order =>
+  const bookOrders = (shipmentLoadError ? [] : state.orders).filter(order =>
     (order.status === 'COMPLETED' || order.status === 'SHIPPED') && !(shipmentsByOrder[order.id] || []).length
   ).sort((a, b) => new Date(b.orderDate).getTime() - new Date(a.orderDate).getTime());
 
@@ -387,6 +393,12 @@ const InvoiceBook: React.FC<InvoiceBookProps> = ({
           </div>
         </div>
       </div>
+
+      {shipmentLoadError && (
+        <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-bold text-amber-800">
+          Riwayat nota pengiriman gagal dimuat. Nota PO lama disembunyikan sementara agar tidak terjadi tampilan atau perhitungan ganda. Muat ulang halaman dan periksa koneksi API.
+        </div>
+      )}
 
       {/* Nota per pengiriman: setiap shipment menjadi satu nota tersendiri */}
       {filteredShipments.length > 0 && (
