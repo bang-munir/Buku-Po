@@ -496,7 +496,6 @@ const App: React.FC = () => {
                         onSettlementCompleted={() => setState(p => ({ ...p, view: 'invoice_book' }))}
                         onDeleteOrder={deleteOrderWithRefund} 
                         onUpdateDeposit={(d) => dbService.upsertDeposit(d).then(() => loadAllData(true)).catch(e => { showNotify(e.message, "error"); throw e; })}
-                         onAdjustDepositUsage={(id, delta) => dbService.adjustDepositUsage(id, delta).then(() => loadAllData(true)).catch(e => { showNotify(e.message, "error"); throw e; })}
                         onViewInvoice={(o) => setState(p => ({...p, activeOrder: o, view: 'invoice_detail', invoiceMode: 'full', lastShipmentQtys: null, lastShipmentDP: null, autoDownloadInvoice: false}))} 
                         onViewShippingInvoice={(o, qtys, dp) => setState(p => ({...p, activeOrder: o, view: 'invoice_detail', invoiceMode: 'full', lastShipmentQtys: qtys || null, lastShipmentDP: dp || null, autoDownloadInvoice: false}))}
                         onNotify={showNotify}
@@ -526,6 +525,7 @@ const App: React.FC = () => {
                         }} 
                         onAddDeposit={(d) => dbService.upsertDeposit(d).then(() => loadAllData(true)).catch(e => { showNotify(e.message, "error"); throw e; })} 
                         onUpdateDeposit={(d) => dbService.upsertDeposit(d).then(() => loadAllData(true)).catch(e => { showNotify(e.message, "error"); throw e; })}
+                         onAdjustDepositUsage={(id, delta) => dbService.adjustDepositUsage(id, delta).then(() => loadAllData(true)).catch(e => { showNotify(e.message, "error"); throw e; })}
                         onDeleteDeposit={(id) => {
                           const dep = state.deposits.find(d => d.id === id);
                           const isUsed = dep && dep.usedAmount > 0;
