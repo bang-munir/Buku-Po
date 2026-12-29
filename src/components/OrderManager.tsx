@@ -31,7 +31,6 @@ const OrderManager: React.FC<Props> = ({
   onAddOrder, 
   onUpdateOrder, 
   onDeleteOrder, 
-  onUpdateDeposit,
   onViewInvoice, 
   onViewShippingInvoice,
   onNotify,
