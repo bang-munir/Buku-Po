@@ -560,7 +560,7 @@ const OrderManager: React.FC<Props> = ({
                 .filter(o => {
                   if (activeTab === 'masuk') return o.status !== OrderStatus.COMPLETED && o.items.some(item => item.quantity > (item.processingQuantity + item.shippedQuantity));
                   if (activeTab === 'dikerjakan') return o.status !== OrderStatus.COMPLETED && o.items.some(item => item.processingQuantity > 0);
-                  if (activeTab === 'dikirim') return o.status !== OrderStatus.COMPLETED && (shipmentsByOrder[o.id] || []).some((shipment: any) => shipment.status !== 'PAID');
+                  if (activeTab === 'dikirim') return o.status !== OrderStatus.COMPLETED && (shipmentLoadError || (shipmentsByOrder[o.id] || []).some((shipment: any) => shipment.status !== 'PAID'));
                   return true;
                 })
                 .filter(o => {
