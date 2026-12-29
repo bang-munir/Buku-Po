@@ -14,6 +14,7 @@ interface Props {
   onAddDeposit: (deposit: CustomerDeposit) => Promise<any>;
   onUpdateDeposit: (deposit: CustomerDeposit) => Promise<any>;
   onAdjustDepositUsage: (id: string, delta: number) => Promise<any>;
+  onAdjustCustomerDepositUsage: (customerId: string, delta: number) => Promise<any>;
   onDeleteDeposit: (id: string) => Promise<any>;
   onNotify: (msg: string, type: 'success' | 'error' | 'info' | 'warning') => void;
   onViewInvoice: (order: Order) => void;
@@ -25,6 +26,7 @@ const PaymentManager: React.FC<Props> = ({
   onAddDeposit, 
   onUpdateDeposit, 
   onAdjustDepositUsage,
+  onAdjustCustomerDepositUsage,
   onDeleteDeposit, 
   onNotify,
   onViewInvoice
@@ -557,17 +559,8 @@ const PaymentManager: React.FC<Props> = ({
           onNotify("Jumlah DP terpakai tidak mencukupi untuk pengembalian ini", "error");
           return;
         }
-        let amountToRefund = amount;
-        const customerDeps = state.deposits
-          .filter(d => d.customerId === order.customerId && d.usedAmount > 0)
-          .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()); // Refund yang terbaru dulu
-
-        for (const dep of customerDeps) {
-          if (amountToRefund <= 0) break;
-          const refund = Math.min(dep.usedAmount, amountToRefund);
-          await onAdjustDepositUsage(dep.id, -refund);
-          amountToRefund -= refund;
-        }
+        // Refund seluruh DP terpakai secara atomik dalam satu transaksi DB.
+        await onAdjustCustomerDepositUsage(order.customerId, -amount);
       } else {
         // Cash payment deleted -> Balik lagi ke menu DP (Refund ke saldo deposit)
         await onAddDeposit({
@@ -653,31 +646,8 @@ const PaymentManager: React.FC<Props> = ({
           if (isDepositPayment) {
             const diff = amount - oldAmount;
             if (diff !== 0) {
-              if (diff > 0) {
-                // Tambah pemotongan (kurangi saldo lagi)
-                let amountToDeduct = diff;
-                const customerDeps = state.deposits
-                  .filter(d => d.customerId === targetOrder.customerId && (d.amount - d.usedAmount) > 0)
-                  .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-                for (const dep of customerDeps) {
-                  if (amountToDeduct <= 0) break;
-                  const deduct = Math.min(dep.amount - dep.usedAmount, amountToDeduct);
-                  await onAdjustDepositUsage(dep.id, deduct);
-                  amountToDeduct -= deduct;
-                }
-              } else {
-                // Kurangi pemotongan (refund saldo)
-                let amountToRefund = Math.abs(diff);
-                const customerDeps = state.deposits
-                  .filter(d => d.customerId === targetOrder.customerId && d.usedAmount > 0)
-                  .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-                for (const dep of customerDeps) {
-                  if (amountToRefund <= 0) break;
-                  const refund = Math.min(dep.usedAmount, amountToRefund);
-                  await onAdjustDepositUsage(dep.id, -refund);
-                  amountToRefund -= refund;
-                }
-              }
+              // Satu pemanggilan server mengalokasikan seluruh perubahan DP dalam satu transaksi DB.
+              await onAdjustCustomerDepositUsage(targetOrder.customerId, diff);
             }
           }
 
@@ -699,19 +669,8 @@ const PaymentManager: React.FC<Props> = ({
         // Mode Tambah Baru
         if (isFromBalance) {
           // LOGIKA POTONG SALDO DEPOSIT:
-          let amountToDeduct = amount;
-          const customerDeps = state.deposits
-            .filter(d => d.customerId === targetOrder.customerId && (d.amount - d.usedAmount) > 0)
-            .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-
-          for (const dep of customerDeps) {
-            if (amountToDeduct <= 0) break;
-            const available = dep.amount - dep.usedAmount;
-            const deduct = Math.min(available, amountToDeduct);
-            
-            await onAdjustDepositUsage(dep.id, deduct);
-            amountToDeduct -= deduct;
-          }
+          // Potong seluruh DP secara atomik dalam satu transaksi DB.
+          await onAdjustCustomerDepositUsage(targetOrder.customerId, amount);
         }
 
         const newPayment: PaymentRecord = {
