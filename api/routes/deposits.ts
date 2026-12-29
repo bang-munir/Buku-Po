@@ -34,10 +34,16 @@ depositsRouter.post('/', async (c) => {
     if (!id) {
       return c.json({ error: 'id wajib diisi' }, 400);
     }
+    const depositAmount = Number(amount);
+    const usedAmount = Number(used_amount);
+    if (!Number.isFinite(depositAmount) || depositAmount <= 0 ||
+        !Number.isFinite(usedAmount) || usedAmount < 0 || usedAmount > depositAmount) {
+      return c.json({ error: 'Nominal DP harus lebih besar dari nol dan tidak boleh lebih kecil dari DP yang sudah terpakai' }, 400);
+    }
     const sql = neonQuery();
     await sql`
       INSERT INTO bukupo.deposits (id, customer_id, customer_name, amount, used_amount, date, notes)
-      VALUES (${id}, ${customer_id || ''}, ${customer_name || ''}, ${Number(amount) || 0}, ${Number(used_amount) || 0}, ${date || new Date().toISOString()}, ${notes || ''})
+      VALUES (${id}, ${customer_id || ''}, ${customer_name || ''}, ${depositAmount}, ${usedAmount}, ${date || new Date().toISOString()}, ${notes || ''})
       ON CONFLICT (id) DO UPDATE SET
         customer_id = EXCLUDED.customer_id,
         customer_name = EXCLUDED.customer_name,
