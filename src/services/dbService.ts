@@ -288,6 +288,35 @@ export const dbService = {
     }
   },
 
+  async saveOrderPaymentAtomic(order: Order, dpDelta = 0, cashRefund = 0, cashRefundNote = '') {
+    const res = await fetch('/api/orders/payment-adjustment', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: order.id,
+        customer_id: order.customerId,
+        customer_name: order.customerName || '',
+        down_payment: Number(order.downPayment) || 0,
+        deposit_used: Number(order.depositUsed) || 0,
+        subtotal: Number(order.subtotal) || 0,
+        total: Number(order.total) || 0,
+        status: order.status,
+        payments: (order.payments || []).map(p => ({
+          id: p.id,
+          amount: Number(p.amount) || 0,
+          date: p.date || new Date().toISOString(),
+          note: p.note || ''
+        })),
+        dp_delta: Number(dpDelta) || 0,
+        cash_refund: Number(cashRefund) || 0,
+        cash_refund_note: cashRefundNote
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Gagal menyimpan pembayaran secara atomik');
+    return data;
+  },
+
   async createShipment(orderId: string, quantities: Record<string, number>) {
     const payload = {
       order_id: orderId,
