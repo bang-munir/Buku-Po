@@ -496,6 +496,7 @@ const App: React.FC = () => {
                           await loadAllData(true);
                           return result;
                         }}
+                        onSettlementCompleted={() => setState(p => ({ ...p, view: 'invoice_book' }))}
                         onDeleteOrder={deleteOrderWithRefund} 
                         onUpdateDeposit={(d) => dbService.upsertDeposit(d).then(() => loadAllData(true)).catch(e => { showNotify(e.message, "error"); throw e; })}
                         onViewInvoice={(o) => setState(p => ({...p, activeOrder: o, view: 'invoice_detail', invoiceMode: 'full', lastShipmentQtys: null, lastShipmentDP: null, autoDownloadInvoice: false}))} 
