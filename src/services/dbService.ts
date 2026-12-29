@@ -259,7 +259,6 @@ export const dbService = {
           unit_price: Number(i.unitPrice) || 0,
           cost_price: Number(i.costPrice) || 0
         })),
-        expected_payment_ids: expectedPaymentIds,
         payments: (order.payments || []).map(p => ({
           id: p.id && p.id.length > 10 ? p.id : gen_uuid(),
           amount: Number(p.amount) || 0,
