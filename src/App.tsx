@@ -529,7 +529,6 @@ const App: React.FC = () => {
                         }} 
                         onAddDeposit={(d) => dbService.upsertDeposit(d).then(() => loadAllData(true)).catch(e => { showNotify(e.message, "error"); throw e; })} 
                         onUpdateDeposit={(d) => dbService.upsertDeposit(d).then(() => loadAllData(true)).catch(e => { showNotify(e.message, "error"); throw e; })}
-                         onAdjustDepositUsage={(id, delta) => dbService.adjustDepositUsage(id, delta).then(() => loadAllData(true)).catch(e => { showNotify(e.message, "error"); throw e; })}
                         onAdjustCustomerDepositUsage={(customerId, delta) => dbService.adjustCustomerDepositUsage(customerId, delta).then(() => loadAllData(true)).catch(e => { showNotify(e.message, "error"); throw e; })}
                         onDeleteDeposit={(id) => {
                           const dep = state.deposits.find(d => d.id === id);
