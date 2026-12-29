@@ -568,6 +568,7 @@ const App: React.FC = () => {
                           return dbService.upsertOrder(o).then(() => loadAllData(true)).catch(e => { showNotify(e.message, "error"); throw e; });
                         }}
                         onDeleteOrder={deleteOrderWithRefund}
+                        onGetShipments={(orderId) => dbService.getShipments(orderId)}
                         onNotify={showNotify}
                         onViewInvoice={(o) => setState(p => ({...p, activeOrder: o, view: 'invoice_detail', invoiceMode: 'full', lastShipmentQtys: null, lastShipmentDP: null, autoDownloadInvoice: false}))}
                         setEditingOrderExtern={setEditingOrder}
