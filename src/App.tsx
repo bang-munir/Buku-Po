@@ -490,6 +490,12 @@ const App: React.FC = () => {
                           await loadAllData(true);
                           return shipment;
                         }}
+                        onGetShipments={(orderId) => dbService.getShipments(orderId)}
+                        onSettleShipment={async (shipmentId, cash, dp) => {
+                          const result = await dbService.settleShipment(shipmentId, cash, dp);
+                          await loadAllData(true);
+                          return result;
+                        }}
                         onDeleteOrder={deleteOrderWithRefund} 
                         onUpdateDeposit={(d) => dbService.upsertDeposit(d).then(() => loadAllData(true)).catch(e => { showNotify(e.message, "error"); throw e; })}
                         onViewInvoice={(o) => setState(p => ({...p, activeOrder: o, view: 'invoice_detail', invoiceMode: 'full', lastShipmentQtys: null, lastShipmentDP: null, autoDownloadInvoice: false}))} 
