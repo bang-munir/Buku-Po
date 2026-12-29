@@ -52,7 +52,7 @@ const OrderManager: React.FC<Props> = ({
       try { return [o.id, await onGetShipments(o.id)] as const; } catch { return [o.id, []] as const; }
     })).then(entries => { if (!cancelled) setShipmentsByOrder(Object.fromEntries(entries)); });
     return () => { cancelled = true; };
-  }, [state.orders, onGetShipments]);
+  }, [state.orders]);
 
   const handleSettleShipment = async (shipment: any, order: Order) => {
     if (shipment.status === 'PAID' || settlingShipmentId) return;
