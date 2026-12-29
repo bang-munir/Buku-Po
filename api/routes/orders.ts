@@ -425,6 +425,7 @@ ordersRouter.post('/payment-adjustment', async (c) => {
     const dpDelta = Number(body.dp_delta || 0);
     const cashRefund = Number(body.cash_refund || 0);
     const payments = Array.isArray(body.payments) ? body.payments : [];
+    const expectedPaymentIds = Array.isArray(body.expected_payment_ids) ? body.expected_payment_ids.map(String) : [];
     const downPayment = Number(body.down_payment);
     const depositUsed = Number(body.deposit_used);
     const total = Number(body.total);
@@ -444,6 +445,7 @@ ordersRouter.post('/payment-adjustment', async (c) => {
     const queries: any[] = [];
     // Kunci PO lebih dahulu dan gagalkan transaksi bila PO/pelanggan tidak cocok.
     queries.push(sql`SELECT 1 / COUNT(*) AS valid FROM (SELECT id FROM bukupo.orders WHERE id = ${orderId} AND customer_id = ${customerId} FOR UPDATE) locked_order`);
+    queries.push(sql`SELECT 1 / CASE WHEN (SELECT COUNT(*) FROM bukupo.payments WHERE order_id = ${orderId}) = ${expectedPaymentIds.length} AND NOT EXISTS (SELECT id FROM bukupo.payments WHERE order_id = ${orderId} EXCEPT SELECT jsonb_array_elements_text(${JSON.stringify(expectedPaymentIds)}::jsonb)) THEN 1 ELSE 0 END AS valid`);
     if (dpDelta !== 0) {
       queries.push(sql`SELECT bukupo.adjust_customer_deposit_usage(${customerId}, ${dpDelta})`);
     }
