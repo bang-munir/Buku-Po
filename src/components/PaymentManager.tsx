@@ -1208,7 +1208,11 @@ const PaymentManager: React.FC<Props> = ({
              if (!custId) return 0;
              return state.deposits
                .filter(d => d.customerId === custId)
-               .reduce((sum, d) => sum + (d.amount - d.usedAmount), 0);
+               .reduce((sum, d) => {
+                 const amount = Math.max(0, Number(d.amount) || 0);
+                 const usedAmount = Math.max(0, Number(d.usedAmount) || 0);
+                 return sum + Math.max(0, amount - usedAmount);
+               }, 0);
            })()}
            onClose={() => {
               setIsPayModalOpen(false);
