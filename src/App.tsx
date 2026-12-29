@@ -137,10 +137,7 @@ const App: React.FC = () => {
             for (const dep of customerDeps) {
               if (amountToRefund <= 0) break;
               const refund = Math.min(dep.usedAmount, amountToRefund);
-              await dbService.upsertDeposit({
-                ...dep,
-                usedAmount: Math.max(0, dep.usedAmount - refund)
-              });
+              await dbService.adjustDepositUsage(dep.id, -refund);
               amountToRefund -= refund;
             }
           }
@@ -499,6 +496,7 @@ const App: React.FC = () => {
                         onSettlementCompleted={() => setState(p => ({ ...p, view: 'invoice_book' }))}
                         onDeleteOrder={deleteOrderWithRefund} 
                         onUpdateDeposit={(d) => dbService.upsertDeposit(d).then(() => loadAllData(true)).catch(e => { showNotify(e.message, "error"); throw e; })}
+                         onAdjustDepositUsage={(id, delta) => dbService.adjustDepositUsage(id, delta).then(() => loadAllData(true)).catch(e => { showNotify(e.message, "error"); throw e; })}
                         onViewInvoice={(o) => setState(p => ({...p, activeOrder: o, view: 'invoice_detail', invoiceMode: 'full', lastShipmentQtys: null, lastShipmentDP: null, autoDownloadInvoice: false}))} 
                         onViewShippingInvoice={(o, qtys, dp) => setState(p => ({...p, activeOrder: o, view: 'invoice_detail', invoiceMode: 'full', lastShipmentQtys: qtys || null, lastShipmentDP: dp || null, autoDownloadInvoice: false}))}
                         onNotify={showNotify}
