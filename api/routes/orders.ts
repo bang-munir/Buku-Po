@@ -258,6 +258,21 @@ ordersRouter.post('/', async (c) => {
       generated = true;
     }
 
+    const submittedItemIds = new Set<string>((body.items || []).map((item: any) => String(item.id || '')).filter(Boolean));
+    const existingItems = await sql`
+      SELECT id FROM bukupo.order_items WHERE order_id = ${orderId}
+    `;
+    for (const row of existingItems as Record<string, any>[]) {
+      if (!submittedItemIds.has(String(row.id))) {
+        const referenced = await sql`
+          SELECT 1 FROM bukupo.shipment_items WHERE order_item_id = ${row.id} LIMIT 1
+        `;
+        if (referenced.length) {
+          return c.json({ error: 'Barang PO sudah tercatat dalam nota pengiriman dan tidak dapat dihapus. Koreksi harus melalui proses penyesuaian shipment.' }, 409);
+        }
+      }
+    }
+
     const buildQueries = (number: string) => {
       const queries: any[] = [];
 
@@ -283,7 +298,11 @@ ordersRouter.post('/', async (c) => {
         notes = EXCLUDED.notes
     `);
 
-      queries.push(sql`DELETE FROM bukupo.order_items WHERE order_id = ${orderId}`);
+      for (const row of existingItems as Record<string, any>[]) {
+        if (!submittedItemIds.has(String(row.id))) {
+          queries.push(sql`DELETE FROM bukupo.order_items WHERE id = ${row.id} AND order_id = ${orderId}`);
+        }
+      }
 
       if (body.items && body.items.length > 0) {
         for (const item of body.items) {
@@ -294,6 +313,15 @@ ordersRouter.post('/', async (c) => {
             ${Number(item.quantity) || 0}, ${Number(item.processing_quantity) || 0},
             ${Number(item.shipped_quantity) || 0}, ${Number(item.unit_price) || 0},
             ${Number(item.cost_price) || 0})
+          ON CONFLICT (id) DO UPDATE SET
+            product_id = EXCLUDED.product_id,
+            name = EXCLUDED.name,
+            quantity = EXCLUDED.quantity,
+            processing_quantity = EXCLUDED.processing_quantity,
+            shipped_quantity = EXCLUDED.shipped_quantity,
+            unit_price = EXCLUDED.unit_price,
+            cost_price = EXCLUDED.cost_price
+          WHERE bukupo.order_items.order_id = EXCLUDED.order_id
         `);
         }
       }
