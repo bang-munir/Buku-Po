@@ -916,7 +916,7 @@ const PaymentManager: React.FC<Props> = ({
                        <td className="px-5 py-4 font-black text-slate-800 uppercase">{d.name}</td>
                        <td className="px-5 py-4 font-bold text-slate-500">Rp {d.total.toLocaleString()}</td>
                        <td className="px-5 py-4 text-right">
-                          <span className={`px-2 py-1 rounded-lg font-black text-[10px] ${d.total - d.used > 0 ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-50 text-slate-400'}`}>
+                          <span className={`px-2 py-1 rounded-lg font-black text-[10px] ${d.balance > 0 ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-50 text-slate-400'}`}>
                             Rp {d.balance.toLocaleString()}
                           </span>
                        </td>
@@ -946,7 +946,7 @@ const PaymentManager: React.FC<Props> = ({
               <form onSubmit={handleSaveDeposit} className="space-y-4">
                  <div className="space-y-1">
                     <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest ml-1">Pelanggan</label>
-                    <select required className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 outline-none font-bold text-xs" value={selectedCustomerId || ''} onChange={e => setSelectedCustomerId(e.target.value)}>
+                    <select required className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 outline-none font-bold text-xs disabled:opacity-70 disabled:cursor-not-allowed" value={selectedCustomerId || ''} onChange={e => setSelectedCustomerId(e.target.value)} disabled={Boolean(editingDeposit)}>
                       <option value="">-- Pilih --</option>
                       {state.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                     </select>
