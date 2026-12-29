@@ -13,7 +13,7 @@ interface Props {
   onUpdateOrder: (order: Order) => Promise<any>;
   onAddDeposit: (deposit: CustomerDeposit) => Promise<any>;
   onUpdateDeposit: (deposit: CustomerDeposit) => Promise<any>;
-  onAdjustCustomerDepositUsage: (customerId: string, delta: number) => Promise<any>;
+  onSaveOrderPaymentAtomic: (order: Order, dpDelta?: number, cashRefund?: number, cashRefundNote?: string) => Promise<any>;
   onDeleteDeposit: (id: string) => Promise<any>;
   onNotify: (msg: string, type: 'success' | 'error' | 'info' | 'warning') => void;
   onViewInvoice: (order: Order) => void;
@@ -24,7 +24,7 @@ const PaymentManager: React.FC<Props> = ({
   onUpdateOrder, 
   onAddDeposit, 
   onUpdateDeposit, 
-  onAdjustCustomerDepositUsage,
+  onSaveOrderPaymentAtomic,
   onDeleteDeposit, 
   onNotify,
   onViewInvoice
@@ -549,7 +549,6 @@ const PaymentManager: React.FC<Props> = ({
       const isDepositPayment = p?.note?.includes('[Potong DP]');
       
       if (isDepositPayment) {
-        // Refund ke saldo deposit; validasi total dilakukan sebelum ada perubahan.
         const refundable = state.deposits
           .filter(d => d.customerId === order.customerId)
           .reduce((sum, d) => sum + Math.max(0, Number(d.usedAmount) || 0), 0);
@@ -557,31 +556,22 @@ const PaymentManager: React.FC<Props> = ({
           onNotify("Jumlah DP terpakai tidak mencukupi untuk pengembalian ini", "error");
           return;
         }
-        // Refund seluruh DP terpakai secara atomik dalam satu transaksi DB.
-        await onAdjustCustomerDepositUsage(order.customerId, -amount);
-      } else {
-        // Cash payment deleted -> Balik lagi ke menu DP (Refund ke saldo deposit)
-        await onAddDeposit({
-          id: `dep_ref_${Date.now()}_${order.id.slice(-4)}`,
-          customerId: order.customerId,
-          customerName: order.customerName,
-          amount: amount,
-          usedAmount: 0,
-          date: new Date().toISOString(),
-          notes: `Simpanan Kembali (Dihapus dari Nota ${order.invoiceNumber}: ${p?.note || 'Pembayaran'})`
-        } as any);
       }
 
-      await onUpdateOrder({
+      const updatedOrder: Order = {
         ...order,
         payments: updatedPayments,
         total: updatedTotal,
-        // If we delete "DP Kirim Cash", we should also decrement downPayment? 
-        // In handleSaveProgress we added it to downPayment.
-        downPayment: (p?.note?.includes('DP Kirim Cash')) ? Math.max(0, (order.downPayment || 0) - amount) : (order.downPayment || 0),
+        downPayment: p?.note?.includes('DP Kirim Cash') ? Math.max(0, (order.downPayment || 0) - amount) : (order.downPayment || 0),
         depositUsed: isDepositPayment ? Math.max(0, (order.depositUsed || 0) - amount) : (order.depositUsed || 0),
         status: updatedTotal > 0 ? OrderStatus.PENDING : order.status
-      });
+      };
+      await onSaveOrderPaymentAtomic(
+        updatedOrder,
+        isDepositPayment ? -amount : 0,
+        isDepositPayment ? 0 : amount,
+        `Simpanan Kembali (Dihapus dari Nota ${order.invoiceNumber}: ${p?.note || 'Pembayaran'})`
+      );
       onNotify("Pembayaran berhasil dihapus", "success");
     } catch (err: any) {
       console.error("Delete payment error:", err);
@@ -625,6 +615,7 @@ const PaymentManager: React.FC<Props> = ({
     setIsSubmitting(true);
     try {
       let updatedOrder: Order;
+      let dpDelta = 0;
       
       if (editingPayment) {
         // Mode Edit (Hanya cash/manual, INITIAL_DP tetap bisa edit di sini)
@@ -644,8 +635,7 @@ const PaymentManager: React.FC<Props> = ({
           if (isDepositPayment) {
             const diff = amount - oldAmount;
             if (diff !== 0) {
-              // Satu pemanggilan server mengalokasikan seluruh perubahan DP dalam satu transaksi DB.
-              await onAdjustCustomerDepositUsage(targetOrder.customerId, diff);
+              dpDelta = diff;
             }
           }
 
@@ -666,9 +656,8 @@ const PaymentManager: React.FC<Props> = ({
       } else {
         // Mode Tambah Baru
         if (isFromBalance) {
-          // LOGIKA POTONG SALDO DEPOSIT:
-          // Potong seluruh DP secara atomik dalam satu transaksi DB.
-          await onAdjustCustomerDepositUsage(targetOrder.customerId, amount);
+          // Penyesuaian DP dikirim bersama penyimpanan PO dalam satu transaksi DB.
+          dpDelta = amount;
         }
 
         const newPayment: PaymentRecord = {
@@ -688,7 +677,7 @@ const PaymentManager: React.FC<Props> = ({
         };
       }
 
-      await onUpdateOrder(updatedOrder);
+      await onSaveOrderPaymentAtomic(updatedOrder, dpDelta);
       onNotify(editingPayment ? "Pembayaran berhasil diupdate" : "Pembayaran berhasil dicatat", "success");
       setIsPayModalOpen(false);
       setEditingPayment(null);
