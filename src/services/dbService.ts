@@ -259,6 +259,7 @@ export const dbService = {
           unit_price: Number(i.unitPrice) || 0,
           cost_price: Number(i.costPrice) || 0
         })),
+        expected_payment_ids: expectedPaymentIds,
         payments: (order.payments || []).map(p => ({
           id: p.id && p.id.length > 10 ? p.id : gen_uuid(),
           amount: Number(p.amount) || 0,
@@ -288,7 +289,7 @@ export const dbService = {
     }
   },
 
-  async saveOrderPaymentAtomic(order: Order, dpDelta = 0, cashRefund = 0, cashRefundNote = '') {
+  async saveOrderPaymentAtomic(order: Order, expectedPaymentIds: string[], dpDelta = 0, cashRefund = 0, cashRefundNote = '') {
     const res = await fetch('/api/orders/payment-adjustment', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
