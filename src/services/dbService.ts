@@ -266,6 +266,41 @@ export const dbService = {
     }
   },
 
+  async createShipment(orderId: string, quantities: Record<string, number>) {
+    const payload = {
+      order_id: orderId,
+      quantities: Object.entries(quantities)
+        .filter(([, quantity]) => quantity > 0)
+        .map(([order_item_id, quantity]) => ({ order_item_id, quantity }))
+    };
+    const res = await fetch('/api/shipments', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Gagal membuat nota pengiriman');
+    return data;
+  },
+
+  async getShipments(orderId: string) {
+    const res = await fetch(`/api/shipments/order/${encodeURIComponent(orderId)}`);
+    const data = await res.json().catch(() => []);
+    if (!res.ok) throw new Error(data.error || 'Gagal memuat riwayat pengiriman');
+    return data || [];
+  },
+
+  async settleShipment(shipmentId: string, cashReceived: number, depositAmount: number) {
+    const res = await fetch(`/api/shipments/${encodeURIComponent(shipmentId)}/settle`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cash_received: cashReceived, deposit_amount: depositAmount })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Gagal melunasi nota pengiriman');
+    return data;
+  },
+
   async deleteOrder(id: string) {
     const res = await fetch(`/api/orders/${id}`, { method: 'DELETE' });
     if (!res.ok) {
