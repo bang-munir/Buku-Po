@@ -7,6 +7,18 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { savePDF } from '@/lib/pdfUtils';
 import { AppState, Order, OrderStatus, PaymentRecord, CustomerDeposit } from '@/types';
+export const hasDepositPaymentPrefix = (note?: string | null): boolean =>
+  /^\\s*\\[Potong DP\\](?:\\s|$)/.test(note || '');
+
+export const ensureDepositPaymentPrefix = (note?: string | null): string => {
+  const trimmed = (note || '').trim();
+  return hasDepositPaymentPrefix(trimmed)
+    ? trimmed
+    : trimmed
+      ? `[Potong DP] ${trimmed}`
+      : '[Potong DP]';
+};
+
 
 interface Props {
   state: AppState;
@@ -538,51 +550,16 @@ const PaymentManager: React.FC<Props> = ({
   };
 
   const handleDeletePayment = async (order: Order, paymentId: string) => {
-    try {
-      const p = order.payments.find(p => p.id === paymentId);
-      if (!p) {
-        onNotify('Pembayaran tidak ditemukan. Muat ulang data lalu coba lagi.', 'warning');
-        return;
-      }
-      const amount = Number(p.amount) || 0;
-      const updatedPayments = order.payments.filter(p => p.id !== paymentId);
-      const updatedTotal = order.total + amount;
-      
-      const isDepositPayment = p?.note?.includes('[Potong DP]');
-      
-      if (isDepositPayment) {
-        const refundable = state.deposits
-          .filter(d => d.customerId === order.customerId)
-          .reduce((sum, d) => sum + Math.max(0, Number(d.usedAmount) || 0), 0);
-        if (amount > refundable) {
-          onNotify("Jumlah DP terpakai tidak mencukupi untuk pengembalian ini", "error");
-          return;
-        }
-      }
-
-      const updatedOrder: Order = {
-        ...order,
-        payments: updatedPayments,
-        total: updatedTotal,
-        downPayment: p?.note?.includes('DP Kirim Cash') ? Math.max(0, (order.downPayment || 0) - amount) : (order.downPayment || 0),
-        depositUsed: isDepositPayment ? Math.max(0, (order.depositUsed || 0) - amount) : (order.depositUsed || 0),
-        status: updatedTotal > 0 ? OrderStatus.PENDING : order.status
-      };
-      await onSaveOrderPaymentAtomic(
-        updatedOrder,
-        order.payments.map(payment => payment.id),
-        isDepositPayment ? -amount : 0,
-        isDepositPayment ? 0 : amount,
-        `Simpanan Kembali (Dihapus dari Nota ${order.invoiceNumber}: ${p?.note || 'Pembayaran'})`
-      );
-      onNotify("Pembayaran berhasil dihapus", "success");
-    } catch (err: any) {
-      console.error("Delete payment error:", err);
-      onNotify("Gagal menghapus pembayaran", "error");
+    const paymentExists = order.payments.some(payment => payment.id === paymentId);
+    if (!paymentExists) {
+      onNotify('Pembayaran tidak ditemukan. Muat ulang data lalu coba lagi.', 'warning');
+      return;
     }
+    onNotify('Hapus pembayaran belum didukung. Riwayat pembayaran lama tetap dipertahankan.', 'warning');
   };
 
   const handleSavePayment = async (amount: number, note: string, isFromBalance = false) => {
+    const trimmedNote = trimmedNote;
     const targetOrder = editingPayment ? editingPayment.order : selectedOrder;
     if (!targetOrder) return;
     
@@ -599,7 +576,7 @@ const PaymentManager: React.FC<Props> = ({
       return sum + Math.max(0, nominal - used);
     }, 0);
     const usedDp = customerDeposits.reduce((sum, d) => sum + Math.max(0, Number(d.usedAmount) || 0), 0);
-    const editingDpPayment = Boolean(editingPayment && editingPayment.payment.note?.includes('[Potong DP]'));
+    const editingDpPayment = Boolean(editingPayment && hasDepositPaymentPrefix(editingPayment.payment.note));
     const dpChange = editingDpPayment ? paymentAmount - editingPayment!.payment.amount : 0;
 
     if (isFromBalance && paymentAmount > availableDp) {
@@ -633,7 +610,7 @@ const PaymentManager: React.FC<Props> = ({
           };
         } else {
           const oldAmount = editingPayment.payment.amount;
-          const isDepositPayment = editingPayment.payment.note?.includes('[Potong DP]');
+          const isDepositPayment = hasDepositPaymentPrefix(editingPayment.payment.note);
           
           if (isDepositPayment) {
             const diff = amount - oldAmount;
@@ -643,7 +620,7 @@ const PaymentManager: React.FC<Props> = ({
           }
 
           const updatedPayments = targetOrder.payments.map(p => 
-            p.id === editingPayment.payment.id ? { ...p, amount, note: isDepositPayment ? `[Potong DP] ${note.trim()}`.trim() : note.trim() } : p
+            p.id === editingPayment.payment.id ? { ...p, amount, note: isDepositPayment ? ensureDepositPaymentPrefix(trimmedNote) : trimmedNote } : p
           );
           const diff = amount - oldAmount;
           const newTotalRemaining = Math.max(0, targetOrder.total - diff);
@@ -667,7 +644,7 @@ const PaymentManager: React.FC<Props> = ({
           id: `pay_${Date.now()}`,
           amount: amount,
           date: new Date().toISOString(),
-          note: isFromBalance ? `[Potong DP] ${note.trim()}`.trim() : note.trim()
+          note: isFromBalance ? ensureDepositPaymentPrefix(trimmedNote) : trimmedNote
         };
         const updatedPayments = [...(targetOrder.payments || []), newPayment];
         const newTotalRemaining = Math.max(0, targetOrder.total - amount);
