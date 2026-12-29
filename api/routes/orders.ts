@@ -258,6 +258,16 @@ ordersRouter.post('/', async (c) => {
       generated = true;
     }
 
+    const existingShipment = await sql`
+      SELECT 1 FROM bukupo.shipments WHERE order_id = ${orderId} LIMIT 1
+    `;
+    if (existingShipment.length && body.customer_id) {
+      const currentCustomer = await sql`SELECT customer_id FROM bukupo.orders WHERE id = ${orderId}`;
+      if (currentCustomer.length && String(currentCustomer[0].customer_id) !== String(body.customer_id)) {
+        return c.json({ error: 'Pelanggan PO tidak dapat diganti setelah ada nota pengiriman.' }, 409);
+      }
+    }
+
     const submittedItemIds = new Set<string>((body.items || []).map((item: any) => String(item.id || '')).filter(Boolean));
     const existingItems = await sql`
       SELECT id FROM bukupo.order_items WHERE order_id = ${orderId}
@@ -316,9 +326,21 @@ ordersRouter.post('/', async (c) => {
           ON CONFLICT (id) DO UPDATE SET
             product_id = EXCLUDED.product_id,
             name = EXCLUDED.name,
-            quantity = EXCLUDED.quantity,
-            processing_quantity = EXCLUDED.processing_quantity,
-            shipped_quantity = EXCLUDED.shipped_quantity,
+            quantity = CASE
+              WHEN EXISTS (SELECT 1 FROM bukupo.shipment_items si WHERE si.order_item_id = bukupo.order_items.id)
+                THEN GREATEST(EXCLUDED.quantity, bukupo.order_items.shipped_quantity + bukupo.order_items.processing_quantity)
+              ELSE EXCLUDED.quantity
+            END,
+            processing_quantity = CASE
+              WHEN EXISTS (SELECT 1 FROM bukupo.shipment_items si WHERE si.order_item_id = bukupo.order_items.id)
+                THEN bukupo.order_items.processing_quantity
+              ELSE EXCLUDED.processing_quantity
+            END,
+            shipped_quantity = CASE
+              WHEN EXISTS (SELECT 1 FROM bukupo.shipment_items si WHERE si.order_item_id = bukupo.order_items.id)
+                THEN bukupo.order_items.shipped_quantity
+              ELSE EXCLUDED.shipped_quantity
+            END,
             unit_price = EXCLUDED.unit_price,
             cost_price = EXCLUDED.cost_price
           WHERE bukupo.order_items.order_id = EXCLUDED.order_id
