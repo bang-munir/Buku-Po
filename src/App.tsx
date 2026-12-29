@@ -505,13 +505,6 @@ const App: React.FC = () => {
                     {state.view === 'dp_tracker' && (
                       <PaymentManager 
                         state={state} 
-                        onUpdateOrder={(o) => {
-                          setState(prev => ({
-                            ...prev,
-                            orders: prev.orders.map(old => old.id === o.id ? o : old)
-                          }));
-                          return dbService.upsertOrder(o).then(() => loadAllData(true)).catch(e => { showNotify(e.message, "error"); throw e; });
-                        }} 
                         onAddDeposit={(d) => dbService.upsertDeposit(d).then(() => loadAllData(true)).catch(e => { showNotify(e.message, "error"); throw e; })} 
                         onUpdateDeposit={(d) => dbService.upsertDeposit(d).then(() => loadAllData(true)).catch(e => { showNotify(e.message, "error"); throw e; })}
                         onSaveOrderPaymentAtomic={(order, dpDelta = 0, cashRefund = 0, cashRefundNote = '') => dbService.saveOrderPaymentAtomic(order, dpDelta, cashRefund, cashRefundNote).then(() => loadAllData(true)).catch(e => { showNotify(e.message, "error"); throw e; })}
