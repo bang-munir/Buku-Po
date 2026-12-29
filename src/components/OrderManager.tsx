@@ -235,6 +235,9 @@ const OrderManager: React.FC<Props> = ({
       const sessionQtys: Record<string, number> = {};
       Object.entries(progressQtys).forEach(([id, value]) => {
         const qty = Number(value) || 0;
+        const item = progressOrder.items.find(row => row.id === id);
+        const available = item ? (progressMode === 'START' ? item.quantity - item.processingQuantity - item.shippedQuantity : item.processingQuantity) : 0;
+        if (qty < 0 || !Number.isInteger(qty) || qty > available) throw new Error(`QTY ${item?.name || id} harus bilangan bulat antara 0 dan ${available}.`);
         if (qty > 0) sessionQtys[id] = qty;
       });
       if (Object.keys(sessionQtys).length === 0) {
@@ -250,25 +253,10 @@ const OrderManager: React.FC<Props> = ({
         onNotify("Berhasil dipindahkan ke produksi", "success");
       } else {
         // Pembuatan nota dan perpindahan QTY dilakukan atomik oleh database.
-        // Jangan panggil onUpdateOrder di jalur Kirim karena akan menggandakan QTY.
+        // Setelah berhasil, tetap di halaman Order dan langsung buka tab Kirim.
         const shipment = await onCreateShipment(progressOrder.id, sessionQtys);
-        const invoiceOrder: Order = {
-          ...progressOrder,
-          invoiceNumber: shipment.invoice_number,
-          items: progressOrder.items.map(item => ({
-            ...item,
-            quantity: sessionQtys[item.id] || 0
-          })),
-          subtotal: Number(shipment.subtotal) || 0,
-          downPayment: 0,
-          depositUsed: 0,
-          total: Number(shipment.subtotal) || 0,
-          payments: [],
-          status: OrderStatus.SHIPPED
-        };
         onNotify(`Nota pengiriman ${shipment.invoice_number} berhasil dibuat`, "success");
         setActiveTab('dikirim');
-        setTimeout(() => onViewShippingInvoice(invoiceOrder, sessionQtys), 250);
       }
 
       setProgressOrder(null);
