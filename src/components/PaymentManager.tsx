@@ -109,12 +109,15 @@ const PaymentManager: React.FC<Props> = ({
     });
 
     state.deposits.forEach(d => {
-      totalLifetimeDeposit += d.amount;
-      totalUsedDeposit += d.usedAmount;
-      totalAvailableDeposit += (d.amount - d.usedAmount);
+      const amount = Math.max(0, Number(d.amount) || 0);
+      const usedAmount = Math.max(0, Number(d.usedAmount) || 0);
+      const availableAmount = Math.max(0, amount - usedAmount);
+      totalLifetimeDeposit += amount;
+      totalUsedDeposit += usedAmount;
+      totalAvailableDeposit += availableAmount;
       // Uang yang masuk ke deposit tapi belum terpakai adalah bagian dari kas masuk
       // (Asumsi: uang fisik sudah diterima saat deposit dicatat)
-      totalCollected += (d.amount - d.usedAmount); 
+      totalCollected += availableAmount; 
       
       // Period filter for stats
       const dDate = new Date(d.date);
@@ -132,7 +135,7 @@ const PaymentManager: React.FC<Props> = ({
   }, [state.orders, state.deposits, startDate, endDate]);
 
   const customerDeposits = useMemo(() => {
-    const map: Record<string, { id: string, name: string, total: number, used: number }> = {};
+    const map: Record<string, { id: string, name: string, total: number, used: number, balance: number }> = {};
     
     // Filter deposits based on global startDate/endDate
     let filteredDeps = state.deposits;
@@ -152,12 +155,17 @@ const PaymentManager: React.FC<Props> = ({
     filteredDeps.forEach(d => {
       if (!map[d.customerId]) {
          const customer = state.customers.find(c => c.id === d.customerId);
-         map[d.customerId] = { id: d.customerId, name: d.customerName || customer?.name || 'Unknown', total: 0, used: 0 };
+         map[d.customerId] = { id: d.customerId, name: d.customerName || customer?.name || 'Unknown', total: 0, used: 0, balance: 0 };
       }
-      map[d.customerId].total += d.amount;
-      map[d.customerId].used += d.usedAmount;
+      map[d.customerId].total += Math.max(0, Number(d.amount) || 0);
+      map[d.customerId].used += Math.max(0, Number(d.usedAmount) || 0);
     });
-    return Object.values(map).filter(d => 
+    Object.values(map).forEach(customer => {
+      customer.balance = state.deposits
+        .filter(deposit => deposit.customerId === customer.id)
+        .reduce((sum, deposit) => sum + Math.max(0, (Number(deposit.amount) || 0) - (Number(deposit.usedAmount) || 0)), 0);
+    });
+    return Object.values(map).filter(d =>
       (d.name || '').toLowerCase().includes(searchTerm.toLowerCase())
     );
   }, [state.deposits, state.customers, searchTerm, startDate, endDate]);
@@ -481,9 +489,12 @@ const PaymentManager: React.FC<Props> = ({
     setIsSubmitting(true);
     try {
       const customer = state.customers.find(c => c.id === selectedCustomerId);
-      if (editingDeposit && Number(depositAmount) < editingDeposit.usedAmount) {
-        // Warning: This could cause inconsistency, but we'll show a warning via notify if the user tries it.
-        // Or we could block it. For now, let's keep it but show a warning.
+      if (editingDeposit && Number(depositAmount) < Number(editingDeposit.usedAmount || 0)) {
+        onNotify(
+          `Nominal DP tidak boleh lebih kecil dari DP yang sudah terpakai (Rp ${Number(editingDeposit.usedAmount || 0).toLocaleString('id-ID')}).`,
+          'error'
+        );
+        return;
       }
       
       const depData: CustomerDeposit = {
@@ -874,7 +885,7 @@ const PaymentManager: React.FC<Props> = ({
                        <td className="px-5 py-4 font-bold text-slate-500">Rp {d.total.toLocaleString()}</td>
                        <td className="px-5 py-4 text-right">
                           <span className={`px-2 py-1 rounded-lg font-black text-[10px] ${d.total - d.used > 0 ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-50 text-slate-400'}`}>
-                            Rp {(d.total - d.used).toLocaleString()}
+                            Rp {d.balance.toLocaleString()}
                           </span>
                        </td>
                        <td className="px-5 py-4 text-center">
