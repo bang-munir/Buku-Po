@@ -143,16 +143,11 @@ const InvoiceBook: React.FC<InvoiceBookProps> = ({
       ]);
       const details = (shipment.items || []).map((item: any) => `${item.name} (${item.quantity} x ${Number(item.unit_price || 0).toLocaleString('id-ID')})`).join('; ');
       body.push([{ content: 'RINCIAN BARANG', styles: { fontStyle: 'bold', textColor: [79, 70, 229], fillColor: [248, 250, 252] } }, { content: details || '-', colSpan: 6, styles: { fontSize: 6, textColor: [100, 116, 139], fillColor: [248, 250, 252] } }]);
-      const allocations = shipment.deposit_allocations || [];
-      if (allocations.length) {
-        const allocationText = allocations.map((item: any) => `${item.receipt_number || item.deposit_id}: Rp ${Number(item.amount || 0).toLocaleString('id-ID')}`).join('; ');
-        body.push([{ content: 'ALOKASI DP', styles: { fontStyle: 'bold', textColor: [21, 128, 61], fillColor: [248, 250, 252] } }, { content: allocationText, colSpan: 6, styles: { fontSize: 6, textColor: [21, 128, 61], fillColor: [248, 250, 252] } }]);
-      }
     });
 
     autoTable(doc, {
       startY: 45,
-      head: [['Nota', 'Pelanggan', 'Tanggal', 'Subtotal', 'Transfer', 'DP', 'Status']],
+      head: [['Nota', 'Pelanggan', 'Tanggal', 'Subtotal', 'Transfer', 'DP Digunakan', 'Status']],
       body,
       foot: [[
         { content: `TOTAL (${rows.length} Nota)`, colSpan: 3, styles: { halign: 'right' } },
