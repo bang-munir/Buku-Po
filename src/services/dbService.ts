@@ -111,6 +111,17 @@ export const dbService = {
     }
   },
 
+  async adjustCustomerDepositUsage(customerId: string, delta: number) {
+    const res = await fetch('/api/deposits/customer-usage', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ customer_id: customerId, delta })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Gagal memperbarui saldo DP pelanggan');
+    return data;
+  },
+
   async deleteDeposit(id: string) {
     const res = await fetch(`/api/deposits/${id}`, { method: 'DELETE' });
     if (!res.ok) {
