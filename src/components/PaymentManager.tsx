@@ -559,7 +559,7 @@ const PaymentManager: React.FC<Props> = ({
   };
 
   const handleSavePayment = async (amount: number, note: string, isFromBalance = false) => {
-    const trimmedNote = trimmedNote;
+    const trimmedNote = note.trim();
     const targetOrder = editingPayment ? editingPayment.order : selectedOrder;
     if (!targetOrder) return;
     
