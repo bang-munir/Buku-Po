@@ -12,7 +12,7 @@ interface Props {
   state: AppState;
   onAddDeposit: (deposit: CustomerDeposit) => Promise<any>;
   onUpdateDeposit: (deposit: CustomerDeposit) => Promise<any>;
-  onSaveOrderPaymentAtomic: (order: Order, dpDelta?: number, cashRefund?: number, cashRefundNote?: string) => Promise<any>;
+  onSaveOrderPaymentAtomic: (order: Order, expectedPaymentIds: string[], dpDelta?: number, cashRefund?: number, cashRefundNote?: string) => Promise<any>;
   onDeleteDeposit: (id: string) => Promise<any>;
   onNotify: (msg: string, type: 'success' | 'error' | 'info' | 'warning') => void;
   onViewInvoice: (order: Order) => void;
@@ -566,6 +566,7 @@ const PaymentManager: React.FC<Props> = ({
       };
       await onSaveOrderPaymentAtomic(
         updatedOrder,
+        order.payments.map(payment => payment.id),
         isDepositPayment ? -amount : 0,
         isDepositPayment ? 0 : amount,
         `Simpanan Kembali (Dihapus dari Nota ${order.invoiceNumber}: ${p?.note || 'Pembayaran'})`
@@ -675,7 +676,7 @@ const PaymentManager: React.FC<Props> = ({
         };
       }
 
-      await onSaveOrderPaymentAtomic(updatedOrder, dpDelta);
+      await onSaveOrderPaymentAtomic(updatedOrder, (targetOrder.payments || []).map(payment => payment.id), dpDelta);
       onNotify(editingPayment ? "Pembayaran berhasil diupdate" : "Pembayaran berhasil dicatat", "success");
       setIsPayModalOpen(false);
       setEditingPayment(null);
