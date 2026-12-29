@@ -108,6 +108,75 @@ const InvoiceBook: React.FC<InvoiceBookProps> = ({
     return matchesSearch && matchesCustomer && matchesDateRange;
   });
 
+  const downloadShipmentPDF = async (rows: typeof filteredShipments, title: string) => {
+    const doc = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+    const pageWidth = doc.internal.pageSize.width;
+    const margin = 14;
+    const totalSubtotal = rows.reduce((sum, row) => sum + Number(row.shipment.subtotal || 0), 0);
+    const totalCash = rows.reduce((sum, row) => sum + Number(row.shipment.cash_received || 0), 0);
+    const totalDP = rows.reduce((sum, row) => sum + Number(row.shipment.deposit_applied || 0), 0);
+    const totalOutstanding = rows.reduce((sum, row) => sum + (row.shipment.status === 'PAID' ? 0 : Math.max(0, Number(row.shipment.subtotal || 0) - Number(row.shipment.cash_received || 0) - Number(row.shipment.deposit_applied || 0))), 0);
+
+    doc.setFillColor(79, 70, 229);
+    doc.rect(0, 0, pageWidth, 38, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(20);
+    doc.text('BUKU NOTA PENGIRIMAN', margin, 18);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.text(`Kategori: ${title}`, margin, 26);
+    doc.text(`Dicetak: ${new Date().toLocaleString('id-ID')}`, pageWidth - margin, 18, { align: 'right' });
+
+    const body: any[] = [];
+    rows.forEach(({ order, shipment }) => {
+      const cash = Number(shipment.cash_received || 0);
+      const dp = Number(shipment.deposit_applied || 0);
+      body.push([
+        { content: shipment.invoice_number, styles: { fontStyle: 'bold', halign: 'center' } },
+        order.customerName,
+        new Date(shipment.created_at || order.orderDate).toLocaleDateString('id-ID'),
+        { content: Number(shipment.subtotal || 0).toLocaleString('id-ID'), styles: { halign: 'right' } },
+        { content: cash.toLocaleString('id-ID'), styles: { halign: 'right' } },
+        { content: dp.toLocaleString('id-ID'), styles: { halign: 'right', textColor: [21, 128, 61] } },
+        { content: shipment.status === 'PAID' ? 'LUNAS' : 'BELUM LUNAS', styles: { halign: 'center', fontStyle: 'bold' } }
+      ]);
+      const details = (shipment.items || []).map((item: any) => `${item.name} (${item.quantity} x ${Number(item.unit_price || 0).toLocaleString('id-ID')})`).join('; ');
+      body.push([{ content: 'RINCIAN BARANG', styles: { fontStyle: 'bold', textColor: [79, 70, 229], fillColor: [248, 250, 252] } }, { content: details || '-', colSpan: 6, styles: { fontSize: 6, textColor: [100, 116, 139], fillColor: [248, 250, 252] } }]);
+      const allocations = shipment.deposit_allocations || [];
+      if (allocations.length) {
+        const allocationText = allocations.map((item: any) => `${item.receipt_number || item.deposit_id}: Rp ${Number(item.amount || 0).toLocaleString('id-ID')}`).join('; ');
+        body.push([{ content: 'ALOKASI DP', styles: { fontStyle: 'bold', textColor: [21, 128, 61], fillColor: [248, 250, 252] } }, { content: allocationText, colSpan: 6, styles: { fontSize: 6, textColor: [21, 128, 61], fillColor: [248, 250, 252] } }]);
+      }
+    });
+
+    autoTable(doc, {
+      startY: 45,
+      head: [['Nota', 'Pelanggan', 'Tanggal', 'Subtotal', 'Transfer', 'DP', 'Status']],
+      body,
+      foot: [[
+        { content: `TOTAL (${rows.length} Nota)`, colSpan: 3, styles: { halign: 'right' } },
+        { content: totalSubtotal.toLocaleString('id-ID'), styles: { halign: 'right' } },
+        { content: totalCash.toLocaleString('id-ID'), styles: { halign: 'right' } },
+        { content: totalDP.toLocaleString('id-ID'), styles: { halign: 'right' } },
+        { content: `Sisa: Rp ${totalOutstanding.toLocaleString('id-ID')}`, styles: { halign: 'right' } }
+      ]],
+      theme: 'grid',
+      headStyles: { fillColor: [51, 65, 85], fontSize: 7, halign: 'center' },
+      footStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontSize: 7, fontStyle: 'bold' },
+      styles: { fontSize: 6.5, cellPadding: 2, overflow: 'linebreak' },
+      columnStyles: { 3: { halign: 'right' }, 4: { halign: 'right' }, 5: { halign: 'right' } }
+    });
+    const totalPages = (doc as any).internal.getNumberOfPages();
+    for (let page = 1; page <= totalPages; page++) {
+      doc.setPage(page);
+      doc.setFontSize(8);
+      doc.setTextColor(148, 163, 184);
+      doc.text(`Halaman ${page} dari ${totalPages}`, pageWidth / 2, 287, { align: 'center' });
+    }
+    await savePDF(doc, `BukuNotaPengiriman_${title.replace(/\\s+/g, '_')}_${Date.now()}.pdf`);
+  };
+
   const downloadPDF = async (ordersToExport: Order[], title: string) => {
     const doc = new jsPDF({
         orientation: 'p',
@@ -246,6 +315,13 @@ const InvoiceBook: React.FC<InvoiceBookProps> = ({
             <p className="text-[10px] text-slate-400 font-bold uppercase tracking-[0.2em] mt-1 pl-8">Riwayat Penjualan Terkirim</p>
           </div>
 
+          <button
+            onClick={() => void downloadShipmentPDF(filteredShipments, filterCustomer === 'all' ? 'Semua Nota Pengiriman' : state.customers.find(c => c.id === filterCustomer)?.name || 'Pelanggan')}
+            disabled={filteredShipments.length === 0 || shipmentLoadError}
+            className="flex items-center justify-center gap-2 px-5 py-3 bg-indigo-600 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-indigo-700 transition-all shadow-lg active:scale-95 self-stretch md:self-auto disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <Download size={14} /> PDF Pengiriman ({filteredShipments.length})
+          </button>
           <button 
             onClick={() => downloadPDF(filteredOrders, filterCustomer === 'all' ? 'Semua Nota' : state.customers.find(c => c.id === filterCustomer)?.name || 'Pelanggan')}
             className="flex items-center justify-center gap-2 px-5 py-3 bg-slate-900 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-slate-800 transition-all shadow-lg active:scale-95 self-stretch md:self-auto"
