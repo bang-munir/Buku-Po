@@ -17,6 +17,7 @@ interface Props {
   onCreateShipment: (orderId: string, quantities: Record<string, number>) => Promise<any>;
   onGetShipments: (orderId: string) => Promise<any[]>;
   onSettleShipment: (shipmentId: string, cash: number, dp: number) => Promise<any>;
+  onSettlementCompleted: () => void;
   onDeleteOrder: (id: string) => Promise<any>;
   onUpdateDeposit: (d: CustomerDeposit) => Promise<any>;
   onViewInvoice: (o: Order) => void;
@@ -36,6 +37,7 @@ const OrderManager: React.FC<Props> = ({
   onCreateShipment,
   onGetShipments,
   onSettleShipment,
+  onSettlementCompleted,
   onDeleteOrder, 
   onViewInvoice, 
   onViewShippingInvoice,
@@ -89,7 +91,8 @@ const OrderManager: React.FC<Props> = ({
       setSettlementTarget(null);
       setSettlementCash('');
       setActiveTab('dikirim');
-      onNotify(`Nota ${shipment.invoice_number} berhasil LUNAS.`, 'success');
+      onNotify(`Nota ${shipment.invoice_number} berhasil LUNAS dan dipindahkan ke Buku Nota.`, 'success');
+      onSettlementCompleted();
     } catch (err: any) { onNotify(err.message || 'Gagal melunasi nota.', 'error'); }
     finally { setSettlingShipmentId(null); }
   };  const [isFormOpen, setIsFormOpen] = useState(false);
@@ -557,7 +560,7 @@ const OrderManager: React.FC<Props> = ({
                 .filter(o => {
                   if (activeTab === 'masuk') return o.status !== OrderStatus.COMPLETED && o.items.some(item => item.quantity > (item.processingQuantity + item.shippedQuantity));
                   if (activeTab === 'dikerjakan') return o.status !== OrderStatus.COMPLETED && o.items.some(item => item.processingQuantity > 0);
-                  if (activeTab === 'dikirim') return o.status !== OrderStatus.COMPLETED && o.items.some(item => item.shippedQuantity > 0);
+                  if (activeTab === 'dikirim') return o.status !== OrderStatus.COMPLETED && (shipmentsByOrder[o.id] || []).some((shipment: any) => shipment.status !== 'PAID');
                   return true;
                 })
                 .filter(o => {
@@ -665,13 +668,13 @@ const OrderManager: React.FC<Props> = ({
                         {activeTab === 'dikirim' && (
                           <div className="flex gap-1">
                             <div className="flex flex-col gap-1 min-w-[150px]">
-                             {(shipmentsByOrder[o.id] || []).map((shipment: any) => (
+                             {(shipmentsByOrder[o.id] || []).filter((shipment: any) => shipment.status !== 'PAID').map((shipment: any) => (
                                <div key={shipment.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2 py-1">
                                  <div className="text-left"><div className="font-black text-[8px] text-slate-700">{shipment.invoice_number}</div><div className="text-[7px] text-slate-400">Rp {Number(shipment.subtotal).toLocaleString('id-ID')}</div></div>
                                  {shipment.status === 'PAID' ? <span className="text-[7px] font-black text-emerald-600">LUNAS</span> : <button disabled={settlingShipmentId !== null} onClick={(e) => { e.stopPropagation(); void handleSettleShipment(shipment, o); }} className="bg-emerald-600 text-white px-2.5 py-1 rounded-lg text-[8px] font-black uppercase disabled:opacity-50">{settlingShipmentId === shipment.id ? '...' : 'Lunas'}</button>}
                                </div>
                              ))}
-                             {(shipmentsByOrder[o.id] || []).length === 0 && <span className="text-[7px] text-amber-600">Nota pengiriman belum dimuat</span>}
+                             {!(shipmentsByOrder[o.id] || []).some((shipment: any) => shipment.status !== 'PAID') && <span className="text-[7px] text-slate-400">Semua nota sudah masuk Buku Nota</span>}
                            </div>
                              <button 
                                title="Batal Kirim (Reset)"
