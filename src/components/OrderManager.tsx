@@ -45,6 +45,8 @@ const OrderManager: React.FC<Props> = ({
   const [activeTab, setActiveTab] = useState<TabType>('masuk');
   const [shipmentsByOrder, setShipmentsByOrder] = useState<Record<string, any[]>>({});
   const [settlingShipmentId, setSettlingShipmentId] = useState<string | null>(null);
+  const [settlementTarget, setSettlementTarget] = useState<{ shipment: any; order: Order } | null>(null);
+  const [settlementCash, setSettlementCash] = useState('');
   const [shipmentsLoaded, setShipmentsLoaded] = useState(false);
   const [shipmentLoadError, setShipmentLoadError] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<string>('');
@@ -66,23 +68,31 @@ const OrderManager: React.FC<Props> = ({
 
   const handleSettleShipment = async (shipment: any, order: Order) => {
     if (shipment.status === 'PAID' || settlingShipmentId) return;
-    const raw = window.prompt(`Pelunasan ${shipment.invoice_number}\nSubtotal Rp ${Number(shipment.subtotal).toLocaleString('id-ID')}\nMasukkan transfer/tunai diterima:`, String(shipment.subtotal));
-    if (raw === null) return;
-    const cash = Number(raw.replace(/[^0-9.-]/g, ''));
-    if (!Number.isFinite(cash) || cash < 0 || cash > Number(shipment.subtotal)) { onNotify('Nominal transfer tidak valid.', 'error'); return; }
-    const dp = Number(shipment.subtotal) - cash;
-    if (!window.confirm(`Lunasi hanya ${shipment.invoice_number}?\nTransfer Rp ${cash.toLocaleString('id-ID')}\nPotong DP otomatis Rp ${dp.toLocaleString('id-ID')}\nSisa QTY di tab Kerja tidak ikut terlunas.`)) return;
+    setSettlementTarget({ shipment, order });
+    setSettlementCash(String(Number(shipment.subtotal) || 0));
+  };
+
+  const submitShipmentSettlement = async () => {
+    if (!settlementTarget || settlingShipmentId) return;
+    const { shipment, order } = settlementTarget;
+    const subtotal = Number(shipment.subtotal) || 0;
+    const cash = Number(settlementCash);
+    if (!Number.isFinite(cash) || cash < 0 || cash > subtotal) { onNotify('Nominal tunai/transfer harus antara Rp 0 dan subtotal nota.', 'error'); return; }
+    const dp = subtotal - cash;
+    const availableDP = state.deposits.filter(d => d.customerId === order.customerId).reduce((sum, d) => sum + Math.max(0, Number(d.amount || 0) - Number(d.usedAmount || 0)), 0);
+    if (dp > availableDP) { onNotify(`Saldo DP tidak cukup. Dibutuhkan Rp ${dp.toLocaleString('id-ID')}, tersedia Rp ${availableDP.toLocaleString('id-ID')}.`, 'error'); return; }
     setSettlingShipmentId(shipment.id);
     try {
       await onSettleShipment(shipment.id, cash, dp);
       const rows = await onGetShipments(order.id);
       setShipmentsByOrder(prev => ({ ...prev, [order.id]: rows }));
+      setSettlementTarget(null);
+      setSettlementCash('');
+      setActiveTab('dikirim');
       onNotify(`Nota ${shipment.invoice_number} berhasil LUNAS.`, 'success');
     } catch (err: any) { onNotify(err.message || 'Gagal melunasi nota.', 'error'); }
     finally { setSettlingShipmentId(null); }
-  };
-
-  const [isFormOpen, setIsFormOpen] = useState(false);
+  };  const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingOrder, setEditingOrder] = useState<Order | null>(null);
 
   useEffect(() => {
@@ -743,6 +753,42 @@ const OrderManager: React.FC<Props> = ({
         </div>
       </div>
 
+      {settlementTarget && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
+          <div className="w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div className="border-b border-slate-100 px-6 py-5">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <span className="inline-flex rounded-full bg-emerald-50 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-emerald-700">Pelunasan Nota</span>
+                  <h3 className="mt-2 text-lg font-bold text-slate-900">Konfirmasi Pembayaran</h3>
+                  <p className="mt-1 text-xs text-slate-500">{settlementTarget.order.customerName} · {settlementTarget.shipment.invoice_number}</p>
+                </div>
+                <button type="button" disabled={!!settlingShipmentId} onClick={() => setSettlementTarget(null)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><X size={18}/></button>
+              </div>
+            </div>
+            <div className="space-y-4 px-6 py-5">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Subtotal nota ini</p>
+                <p className="mt-1 text-2xl font-bold tracking-tight text-slate-900">Rp {Number(settlementTarget.shipment.subtotal).toLocaleString('id-ID')}</p>
+                <p className="mt-1 text-[11px] text-slate-500">Pelunasan hanya berlaku untuk nota pengiriman ini.</p>
+              </div>
+              <div>
+                <label className="mb-2 block text-xs font-semibold text-slate-700">Uang tunai / transfer diterima (Rp)</label>
+                <input type="number" min="0" max={Number(settlementTarget.shipment.subtotal)} step="1" value={settlementCash} onChange={e => setSettlementCash(e.target.value)} className="w-full rounded-xl border border-slate-300 px-4 py-3 text-lg font-semibold text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100" placeholder="Masukkan nominal diterima" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-xl border border-indigo-100 bg-indigo-50 p-3"><p className="text-[10px] font-semibold text-indigo-700">Potong DP otomatis</p><p className="mt-1 text-base font-bold text-indigo-900">Rp {Math.max(0, (Number(settlementTarget.shipment.subtotal)||0) - (Number(settlementCash)||0)).toLocaleString('id-ID')}</p></div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3"><p className="text-[10px] font-semibold text-slate-600">Saldo DP tersedia</p><p className="mt-1 text-base font-bold text-slate-900">Rp {state.deposits.filter(d => d.customerId === settlementTarget.order.customerId).reduce((sum,d) => sum + Math.max(0, Number(d.amount||0)-Number(d.usedAmount||0)),0).toLocaleString('id-ID')}</p></div>
+              </div>
+              <p className="text-[11px] leading-relaxed text-slate-500">Sisa pembayaran nota akan otomatis ditutup menggunakan DP. QTY yang masih berada di tab Kerja tidak ikut dilunasi.</p>
+            </div>
+            <div className="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50/70 px-6 py-4 sm:flex-row sm:justify-end">
+              <button type="button" disabled={!!settlingShipmentId} onClick={() => setSettlementTarget(null)} className="rounded-xl border border-slate-200 bg-white px-5 py-3 text-xs font-semibold text-slate-600 hover:bg-slate-100">Batal</button>
+              <button type="button" disabled={!!settlingShipmentId || !settlementCash || Number(settlementCash)<0 || Number(settlementCash)>Number(settlementTarget.shipment.subtotal)} onClick={() => void submitShipmentSettlement()} className="rounded-xl bg-emerald-600 px-5 py-3 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50">{settlingShipmentId ? 'Memproses...' : 'Konfirmasi & LUNAS'}</button>
+            </div>
+          </div>
+        </div>
+      )}
       {/* Progress Update Modal */}
       {progressOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-300">
