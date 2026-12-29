@@ -484,7 +484,12 @@ const App: React.FC = () => {
                             orders: prev.orders.map(old => old.id === o.id ? o : old)
                           }));
                           return dbService.upsertOrder(o).then(() => loadAllData(true)).catch(e => { showNotify(e.message, "error"); throw e; });
-                        }} 
+                        }}
+                        onCreateShipment={async (orderId, quantities) => {
+                          const shipment = await dbService.createShipment(orderId, quantities);
+                          await loadAllData(true);
+                          return shipment;
+                        }}
                         onDeleteOrder={deleteOrderWithRefund} 
                         onUpdateDeposit={(d) => dbService.upsertDeposit(d).then(() => loadAllData(true)).catch(e => { showNotify(e.message, "error"); throw e; })}
                         onViewInvoice={(o) => setState(p => ({...p, activeOrder: o, view: 'invoice_detail', invoiceMode: 'full', lastShipmentQtys: null, lastShipmentDP: null, autoDownloadInvoice: false}))} 
