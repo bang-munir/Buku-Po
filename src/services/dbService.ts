@@ -89,7 +89,6 @@ export const dbService = {
         customer_id: deposit.customerId,
         customer_name: deposit.customerName,
         amount: Number(deposit.amount) || 0,
-        used_amount: Number(deposit.usedAmount) || 0,
         date: deposit.date || new Date().toISOString(),
         notes: deposit.notes || ''
       })
@@ -97,6 +96,18 @@ export const dbService = {
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.error || 'Gagal simpan deposit');
+    }
+  },
+
+  async adjustDepositUsage(id: string, delta: number) {
+    const res = await fetch(`/api/deposits/${id}/usage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ delta })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Gagal memperbarui pemakaian DP');
     }
   },
 
