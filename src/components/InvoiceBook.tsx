@@ -174,7 +174,7 @@ const InvoiceBook: React.FC<InvoiceBookProps> = ({
       doc.setTextColor(148, 163, 184);
       doc.text(`Halaman ${page} dari ${totalPages}`, pageWidth / 2, 287, { align: 'center' });
     }
-    await savePDF(doc, `BukuNotaPengiriman_${title.replace(/\\s+/g, '_')}_${Date.now()}.pdf`);
+    await savePDF(doc, `BukuNotaPengiriman_${title.replace(/\s+/g, '_')}_${Date.now()}.pdf`);
   };
 
   const downloadPDF = async (ordersToExport: Order[], title: string) => {
